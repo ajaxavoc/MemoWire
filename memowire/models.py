@@ -10,7 +10,6 @@ class Model(BaseModel):
 
 class Project(Model):
     name: str = Field(min_length=1, max_length=160)
-    demo: bool = False
 
 
 class Edit(Model):

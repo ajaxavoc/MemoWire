@@ -1,0 +1,22 @@
+:root{color-scheme:dark;--r-lg:16px;--r-md:12px;
+--bg:#050506;--surface-1:#0b0b0d;--surface-2:#111114;--surface-3:#18181c;--row-hover:#15151a;--row-sel:#24242c;--line:rgba(255,255,255,.07);--line-2:rgba(255,255,255,.13);
+--text:#f4f4f6;--text-2:#a3a3ad;--text-3:#6b6b75;
+--primary:#694aff;--primary-hi:#8b73ff;--primary-soft:rgba(105,74,255,.16);--focus:#8b73ff;
+--memo:#ff80ee;--memo-soft:rgba(255,128,238,.12);--review:#ff5500;--review-text:#ff8a4d;--review-soft:rgba(255,85,0,.13);--done:#06df72;--done-soft:rgba(6,223,114,.12);
+--ui:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace;--brand:"Unbounded","Onder","Segoe UI",sans-serif}
+.pc{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px 12px 14px;border-radius:16px;background:var(--surface-1);border:1px solid var(--line);cursor:pointer;transition:background .15s,border-color .15s,transform .15s,box-shadow .15s;text-align:center;color:var(--text)}.pc:hover{background:var(--surface-2);border-color:var(--line-2);transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.35)}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--ui); }
+header { padding: 18px 5vw; border-bottom: 1px solid var(--line); font: bold 20px var(--brand); }
+main { margin: 24px auto; width: min(940px, 92%); }
+h1 { overflow-wrap: anywhere; }
+form, label { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+input, button { font: inherit; color: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface-2); }
+button { cursor: pointer; }
+form button { background: var(--primary); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+#cards { margin-top: 28px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(160px,1fr)); }
+.pc svg { width: 84px; height: 78px; color: #ebe9f7; }
+.pc b { overflow-wrap: anywhere; max-width: 100%; }
+small, #empty { color: var(--text-2); }
+#error { color: var(--review-text); }

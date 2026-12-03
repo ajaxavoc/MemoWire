@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MemoWire — Проекты</title>
+  <link rel="stylesheet" href="/assets/projects.css">
+  <script defer src="/assets/live.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="fld" viewBox="0 0 120 112"><mask id="fm" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="112"><rect width="120" height="112" fill="#fff"/><rect x="17" y="31" width="86" height="4.5" rx="2.2" fill="#000"/></mask><path mask="url(#fm)" fill="currentColor" stroke="none" d="M14 12H38Q44 12 48 16L52 20Q54.5 22 58 22H102Q110 22 110 30V96Q110 104 102 104H18Q10 104 10 96V20Q10 12 14 12Z"/></symbol></svg>
+  <header>MemoWire</header>
+  <main>
+    <section id="catalog">
+      <h1>Проекты</h1>
+      <form id="create">
+        <label>Название проекта <input name="name" maxlength="160" required autocomplete="off"></label>
+        <button>Создать проект</button>
+      </form>
+      <div id="cards"></div>
+    </section>
+    <section id="project" hidden>
+      <button id="back">← Все проекты</button>
+      <h1 id="title"></h1>
+      <h2>Источники</h2>
+      <p id="empty">В проекте пока нет источников.</p>
+      <ul id="sources"></ul>
+    </section>
+    <p role="alert" id="error"></p>
+  </main>
+  <template id="card">
+    <button class="pc">
+      <svg viewBox="0 0 120 112" aria-hidden="true"><use href="#fld"></use></svg>
+      <b></b><small></small>
+    </button>
+  </template>
+</body>
+</html>
