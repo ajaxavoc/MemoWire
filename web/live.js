@@ -39,6 +39,12 @@ function renderSources(project) {
       hash.textContent = "SHA-256: " + source.sha256;
       row.append(hash);
     }
+    if (source.status === "done" && source.type === "log") {
+      const browse = document.createElement("button");
+      browse.textContent = "Открыть события";
+      browse.onclick = () => perform(() => showEvents(source, 0, ""));
+      row.append(browse);
+    }
     return row;
   }));
   byId("empty").hidden = project.sources.length > 0;
@@ -46,6 +52,50 @@ function renderSources(project) {
   if (project.sources.some(source => ["queued", "parsing"].includes(source.status))) {
     refreshTimer = setTimeout(() => refreshSources(project.id, viewVersion), 500);
   }
+}
+
+const pageSize = 50;
+const filterForm = byId("filter-events");
+
+async function showEvents(source, offset, eid) {
+  const path = "/" + encodeURIComponent(activeProject) + "/sources/" + encodeURIComponent(source.id) + "/events";
+  const params = new URLSearchParams({ offset, limit: pageSize });
+  if (eid !== "") params.set("eid", eid);
+  const page = await api(path + "?" + params);
+  const raw = byId("raw-event");
+  raw.hidden = true;
+  raw.textContent = "";
+  filterForm.elements.eid.value = eid;
+  byId("events-title").textContent = "События · " + source.name;
+  byId("event-rows").replaceChildren(...page.items.map(record => {
+    const row = document.createElement("tr");
+    for (const value of [record.time, record.eid, record.host, record.provider]) {
+      row.insertCell().textContent = value ?? "—";
+    }
+    const button = document.createElement("button");
+    button.textContent = "Открыть запись";
+    button.onclick = () => perform(async () => {
+      const result = await api(path + "/" + encodeURIComponent(record.id) + "/raw");
+      raw.textContent = result.raw;
+      raw.hidden = false;
+      raw.scrollIntoView({ block: "nearest" });
+    });
+    row.insertCell().append(button);
+    return row;
+  }));
+  byId("event-count").textContent = page.items.length
+    ? "Записи " + (offset + 1) + "–" + (offset + page.items.length)
+    : "События не найдены.";
+  byId("prev-events").disabled = offset === 0;
+  byId("next-events").disabled = page.next_offset === null;
+  byId("prev-events").onclick = () => perform(() => showEvents(source, Math.max(0, offset - pageSize), eid));
+  byId("next-events").onclick = () => perform(() => showEvents(source, page.next_offset, eid));
+  filterForm.onsubmit = event => {
+    event.preventDefault();
+    perform(() => showEvents(source, 0, filterForm.elements.eid.value));
+  };
+  byId("events").hidden = false;
+  byId("events-title").focus();
 }
 
 async function refreshSources(id, version) {
@@ -63,6 +113,7 @@ async function refreshSources(id, version) {
 
 async function openProject(id) {
   const project = await api("/" + encodeURIComponent(id) + "/open", { method: "POST" });
+  byId("events").hidden = true;
   activeProject = id;
   viewVersion++;
   importForm.reset();

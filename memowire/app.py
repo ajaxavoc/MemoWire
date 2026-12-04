@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, FastAPI, HTTPException, Request, UploadFile
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -173,6 +173,38 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             raise
         jobs.queue.put((p, sid))
         return {"id": sid}
+
+    @r.get("/projects/{p}/sources/{sid}/events")
+    def source_events(p: str, sid: str, offset: int = Query(0, ge=0, le=2**31-1),
+                      limit: int = Query(50, ge=1, le=200), eid: int | None = None):
+        with store.case(p) as db:
+            source = db.execute("SELECT status FROM sources WHERE id=?", (sid,)).fetchone()
+            if source is None:
+                raise HTTPException(404, "Источник не найден")
+            if source["status"] != "done":
+                raise HTTPException(409, "Разбор источника не завершён")
+            rows = db.execute(
+                """SELECT id, time, host, json_extract(data,'$.eid') AS eid,
+                          json_extract(data,'$.provider') AS provider
+                   FROM objects WHERE source=? AND t='evt'
+                   AND (? IS NULL OR json_extract(data,'$.eid')=?)
+                   ORDER BY time DESC, id LIMIT ? OFFSET ?""",
+                (sid, eid, eid, limit + 1, offset),
+            ).fetchall()
+            return {"items": [dict(row) for row in rows[:limit]],
+                    "next_offset": offset + limit if len(rows) > limit else None}
+
+    @r.get("/projects/{p}/sources/{sid}/events/{oid}/raw")
+    def raw_event(p: str, sid: str, oid: str):
+        with store.case(p) as db:
+            row = db.execute(
+                """SELECT raw FROM objects JOIN sources ON sources.id=objects.source
+                   WHERE objects.id=? AND source=? AND t='evt' AND sources.status='done'""",
+                (oid, sid),
+            ).fetchone()
+            if row is None:
+                raise HTTPException(404, "Запись не найдена")
+            return {"raw": row["raw"]}
 
     app.include_router(r)
     return app

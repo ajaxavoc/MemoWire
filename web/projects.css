@@ -25,3 +25,12 @@ small, #empty { color: var(--text-2); }
 #sources li { display: grid; gap: 4px; margin: 10px 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-1); overflow-wrap: anywhere; }
 #sources code, #sources span { color: var(--text-2); }
 #sources progress { accent-color: var(--primary); }
+
+.table-wrap { overflow-x: auto; }
+#events table { width: 100%; border-collapse: collapse; font-size: 14px; }
+#events th, #events td { padding: 8px; text-align: left; border-bottom: 1px solid var(--line); }
+#events th { color: var(--text-2); }
+.pages { display: flex; gap: 8px; margin: 12px 0; }
+.pages button:disabled { opacity: .45; cursor: default; }
+#raw-event { padding: 16px; background: var(--surface-1); border-radius: var(--r-md); white-space: pre-wrap; overflow-wrap: anywhere; }
+#sources button { justify-self: start; }

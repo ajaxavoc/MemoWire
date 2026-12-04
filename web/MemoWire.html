@@ -30,6 +30,23 @@
       <p id="import-status" role="status"></p>
       <p id="empty">В проекте пока нет источников.</p>
       <ul id="sources"></ul>
+      <section id="events" hidden aria-labelledby="events-title">
+        <h2 id="events-title" tabindex="-1"></h2>
+        <form id="filter-events">
+          <label>Event ID <input name="eid" type="number" min="0" max="65535" step="1"></label>
+          <button>Применить</button>
+        </form>
+        <p id="event-count" role="status"></p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Время (UTC)</th><th>Event ID</th><th>Хост</th><th>Поставщик</th><th>Запись</th></tr></thead>
+          <tbody id="event-rows"></tbody>
+        </table></div>
+        <div class="pages">
+          <button type="button" id="prev-events">Назад</button>
+          <button type="button" id="next-events">Далее</button>
+        </div>
+        <pre id="raw-event" aria-label="Содержимое записи" hidden></pre>
+      </section>
     </section>
     <p role="alert" id="error"></p>
   </main>
