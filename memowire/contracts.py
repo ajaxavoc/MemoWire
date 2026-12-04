@@ -10,6 +10,7 @@ class SourceSummary(BaseModel):
     name: str
     sha256: str | None = None
     status: Literal["queued", "parsing", "done", "error"]
+    records: int = 0
     progress: int
     error: str | None = None
 

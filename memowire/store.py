@@ -152,7 +152,9 @@ class Store:
             result["sources"] = [
                 dict(r)
                 for r in db.execute(
-                    "SELECT id,type,name,status,progress,sha256,error FROM sources ORDER BY created"
+                    "SELECT id,type,name,status,progress,sha256,error, "
+                    "(SELECT COUNT(*) FROM objects WHERE source=sources.id AND t='evt') AS records "
+                    "FROM sources ORDER BY created"
                 )
             ]
         result["favorite"] = bool(result["favorite"])

@@ -8,15 +8,67 @@ async function api(path, options) {
   return response.json();
 }
 
-async function openProject(id) {
-  const project = await api("/" + encodeURIComponent(id) + "/open", { method: "POST" });
-  byId("title").textContent = project.name;
+const importForm = byId("import-log");
+let activeProject = null;
+let refreshTimer;
+let viewVersion = 0;
+
+function renderSources(project) {
   byId("sources").replaceChildren(...project.sources.map(source => {
     const row = document.createElement("li");
-    row.textContent = source.name + " · " + source.status;
+    const title = document.createElement("strong");
+    title.textContent = source.name;
+    const status = document.createElement("span");
+    if (source.status === "parsing" && !source.sha256) {
+      status.textContent = "Проверка SHA-256";
+      const bar = document.createElement("progress");
+      bar.max = 35;
+      bar.value = source.progress;
+      bar.setAttribute("aria-label", "Вычисление SHA-256");
+      status.append(" ", bar);
+    } else {
+      const labels = { queued: "В очереди", parsing: "Разбор записей", done: "Разбор завершён" };
+      status.textContent = source.status === "error" ? "Ошибка: " + source.error : labels[source.status];
+    }
+    if (source.status === "done" || (source.status === "parsing" && source.sha256)) {
+      status.append(" · Записей: " + source.records);
+    }
+    row.append(title, status);
+    if (source.sha256) {
+      const hash = document.createElement("code");
+      hash.textContent = "SHA-256: " + source.sha256;
+      row.append(hash);
+    }
     return row;
   }));
   byId("empty").hidden = project.sources.length > 0;
+  clearTimeout(refreshTimer);
+  if (project.sources.some(source => ["queued", "parsing"].includes(source.status))) {
+    refreshTimer = setTimeout(() => refreshSources(project.id, viewVersion), 500);
+  }
+}
+
+async function refreshSources(id, version) {
+  try {
+    const project = await api("/" + encodeURIComponent(id));
+    if (version !== viewVersion || id !== activeProject) return;
+    byId("import-status").textContent = "";
+    renderSources(project);
+  } catch (error) {
+    if (version !== viewVersion || id !== activeProject) return;
+    byId("import-status").textContent = "Не удалось обновить состояние. Повтор через 2 секунды.";
+    refreshTimer = setTimeout(() => refreshSources(id, version), 2000);
+  }
+}
+
+async function openProject(id) {
+  const project = await api("/" + encodeURIComponent(id) + "/open", { method: "POST" });
+  activeProject = id;
+  viewVersion++;
+  importForm.reset();
+  byId("import-status").textContent = "";
+  byId("title").textContent = project.name;
+  renderSources(project);
   byId("catalog").hidden = true;
   byId("project").hidden = false;
   byId("back").focus();
@@ -24,6 +76,9 @@ async function openProject(id) {
 
 async function catalog() {
   const projects = await api("");
+  activeProject = null;
+  viewVersion++;
+  clearTimeout(refreshTimer);
   const cards = projects.map(project => {
     const card = byId("card").content.firstElementChild.cloneNode(true);
     card.querySelector("b").textContent = project.name;
@@ -67,6 +122,23 @@ form.onsubmit = event => {
     form.reset();
     await catalog();
     await openProject(project.id);
+  });
+};
+importForm.onsubmit = event => {
+  event.preventDefault();
+  perform(async () => {
+    const id = activeProject;
+    const version = ++viewVersion;
+    clearTimeout(refreshTimer);
+    byId("import-status").textContent = "Копирование файла…";
+    try {
+      await api("/" + encodeURIComponent(id) + "/sources", {
+        method: "POST", body: new FormData(importForm)
+      });
+      importForm.reset();
+    } finally {
+      await refreshSources(id, version);
+    }
   });
 };
 nameInput.oninput = () => nameInput.setCustomValidity("");

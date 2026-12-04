@@ -1,14 +1,16 @@
 import os
+import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .jobs import Jobs
 from . import contracts, models
-from .store import Store, connection, migrate, now
+from .store import Store, connection, migrate, now, uid, bump, custody
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -42,6 +44,7 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
         / "MemoWire"
     )
     store = Store(root)
+    jobs = Jobs(store)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -51,8 +54,21 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
                 for (project_id,) in db.execute("SELECT id FROM projects WHERE state='active'"):
                     with store.case(project_id) as case:
                         migrate(case)
+                        pending = case.execute(
+                            "SELECT id FROM sources WHERE status IN ('queued','parsing')"
+                        ).fetchall()
+                        for (sid,) in pending:
+                            case.execute("DELETE FROM objects WHERE source=?", (sid,))
+                            case.execute("UPDATE sources SET status='queued',progress=0,sha256=NULL WHERE id=?", (sid,))
+                            jobs.queue.put((project_id, sid))
+            jobs.thread.start()
             yield
         finally:
+            jobs.stop.set()
+            with store.lock:
+                jobs.cancel()
+            if jobs.thread.is_alive():
+                jobs.thread.join()
             lock.close()
 
     app = FastAPI(
@@ -130,6 +146,33 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             with connection(store.registry) as db:
                 db.execute("UPDATE projects SET last_opened_at=?, revision=revision+1 WHERE id=?", (now(), p))
             return store.info(p)
+
+    @r.post("/projects/{p}/sources", status_code=202)
+    def add_source(p: str, file: UploadFile):
+        store.require(p)
+        name = (file.filename or "").replace(chr(92), "/").split("/")[-1]
+        ext = Path(name).suffix.lower()
+        if ext not in {".xml", ".jsonl", ".ndjson", ".csv"}:
+            raise HTTPException(422, "Выберите журнал XML, JSONL, NDJSON или CSV")
+        sid = uid()
+        folder = store.folder(p) / "imports" / sid
+        folder.mkdir(parents=True)
+        path = folder / ("evidence" + ext)
+        try:
+            with path.open("xb") as output:
+                shutil.copyfileobj(file.file, output, length=1024 * 1024)
+            with store.case(p) as db:
+                db.execute(
+                    "INSERT INTO sources(id,type,name,path,owned,status,progress,created) "
+                    "VALUES(?,'log',?,?,1,'queued',0,?)", (sid, name, str(path), now())
+                )
+                custody(db, "import", id=sid, name=name)
+                bump(db)
+        except BaseException:
+            shutil.rmtree(folder)
+            raise
+        jobs.queue.put((p, sid))
+        return {"id": sid}
 
     app.include_router(r)
     return app

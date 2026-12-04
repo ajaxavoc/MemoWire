@@ -1,0 +1,6 @@
+- id: R-0042
+  name: Исходящее соединение процесса из Temp на нестандартный порт
+  severity: Высокая
+  image_contains: '\appdata\local\temp\'
+  direction: outbound
+  excluded_ports: [53, 80, 443]
