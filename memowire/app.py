@@ -174,6 +174,35 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
         jobs.queue.put((p, sid))
         return {"id": sid}
 
+    def event_page(db, sid, eid, limit, offset):
+        where = ["o.t='evt'", "s.status='done'"]
+        args = []
+        if sid is None:
+            where.append("o.time IS NOT NULL")
+        else:
+            where.append("o.source=?")
+            args.append(sid)
+        if eid is not None:
+            where.append("json_extract(o.data,'$.eid')=?")
+            args.append(eid)
+        order = "o.time, o.id" if sid is None else "o.time DESC, o.id"
+        rows = db.execute(
+            f"""SELECT o.id, o.time, o.host, o.source AS source_id, s.name AS source_name,
+                       json_extract(o.data,'$.eid') AS eid,
+                       json_extract(o.data,'$.provider') AS provider
+                FROM objects o JOIN sources s ON s.id=o.source
+                WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ? OFFSET ?""",
+            (*args, limit + 1, offset),
+        ).fetchall()
+        return {"items": [dict(row) for row in rows[:limit]],
+                "next_offset": offset + limit if len(rows) > limit else None}
+
+    @r.get("/projects/{p}/timeline")
+    def timeline(p: str, offset: int = Query(0, ge=0, le=2**31-1),
+                 limit: int = Query(50, ge=1, le=200), eid: int | None = None):
+        with store.case(p) as db:
+            return event_page(db, None, eid, limit, offset)
+
     @r.get("/projects/{p}/sources/{sid}/events")
     def source_events(p: str, sid: str, offset: int = Query(0, ge=0, le=2**31-1),
                       limit: int = Query(50, ge=1, le=200), eid: int | None = None):
@@ -183,16 +212,7 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
                 raise HTTPException(404, "Источник не найден")
             if source["status"] != "done":
                 raise HTTPException(409, "Разбор источника не завершён")
-            rows = db.execute(
-                """SELECT id, time, host, json_extract(data,'$.eid') AS eid,
-                          json_extract(data,'$.provider') AS provider
-                   FROM objects WHERE source=? AND t='evt'
-                   AND (? IS NULL OR json_extract(data,'$.eid')=?)
-                   ORDER BY time DESC, id LIMIT ? OFFSET ?""",
-                (sid, eid, eid, limit + 1, offset),
-            ).fetchall()
-            return {"items": [dict(row) for row in rows[:limit]],
-                    "next_offset": offset + limit if len(rows) > limit else None}
+            return event_page(db, sid, eid, limit, offset)
 
     @r.get("/projects/{p}/sources/{sid}/events/{oid}/raw")
     def raw_event(p: str, sid: str, oid: str):

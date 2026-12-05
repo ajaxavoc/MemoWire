@@ -47,6 +47,7 @@ function renderSources(project) {
     }
     return row;
   }));
+  byId("timeline").hidden = !project.sources.some(s => s.type === "log" && s.status === "done");
   byId("empty").hidden = project.sources.length > 0;
   clearTimeout(refreshTimer);
   if (project.sources.some(source => ["queued", "parsing"].includes(source.status))) {
@@ -58,7 +59,9 @@ const pageSize = 50;
 const filterForm = byId("filter-events");
 
 async function showEvents(source, offset, eid) {
-  const path = "/" + encodeURIComponent(activeProject) + "/sources/" + encodeURIComponent(source.id) + "/events";
+  const projectPath = "/" + encodeURIComponent(activeProject);
+  const sourcePath = id => projectPath + "/sources/" + encodeURIComponent(id) + "/events";
+  const path = source ? sourcePath(source.id) : projectPath + "/timeline";
   const params = new URLSearchParams({ offset, limit: pageSize });
   if (eid !== "") params.set("eid", eid);
   const page = await api(path + "?" + params);
@@ -66,16 +69,18 @@ async function showEvents(source, offset, eid) {
   raw.hidden = true;
   raw.textContent = "";
   filterForm.elements.eid.value = eid;
-  byId("events-title").textContent = "События · " + source.name;
+  byId("events-title").textContent = source ? "События · " + source.name : "Хронология проекта";
+  byId("event-source-heading").hidden = Boolean(source);
   byId("event-rows").replaceChildren(...page.items.map(record => {
     const row = document.createElement("tr");
     for (const value of [record.time, record.eid, record.host, record.provider]) {
       row.insertCell().textContent = value ?? "—";
     }
+    if (!source) row.insertCell().textContent = record.source_name;
     const button = document.createElement("button");
     button.textContent = "Открыть запись";
     button.onclick = () => perform(async () => {
-      const result = await api(path + "/" + encodeURIComponent(record.id) + "/raw");
+      const result = await api(sourcePath(record.source_id) + "/" + encodeURIComponent(record.id) + "/raw");
       raw.textContent = result.raw;
       raw.hidden = false;
       raw.scrollIntoView({ block: "nearest" });
@@ -85,7 +90,7 @@ async function showEvents(source, offset, eid) {
   }));
   byId("event-count").textContent = page.items.length
     ? "Записи " + (offset + 1) + "–" + (offset + page.items.length)
-    : "События не найдены.";
+    : (source ? "События не найдены." : "События с указанным временем не найдены.");
   byId("prev-events").disabled = offset === 0;
   byId("next-events").disabled = page.next_offset === null;
   byId("prev-events").onclick = () => perform(() => showEvents(source, Math.max(0, offset - pageSize), eid));
@@ -192,6 +197,7 @@ importForm.onsubmit = event => {
     }
   });
 };
+byId("timeline").onclick = () => perform(() => showEvents(null, 0, ""));
 nameInput.oninput = () => nameInput.setCustomValidity("");
 byId("back").onclick = () => perform(catalog);
 perform(catalog);
