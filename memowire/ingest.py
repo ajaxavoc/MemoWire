@@ -385,9 +385,40 @@ def flat(row):
     return r
 
 
+def evtx_rows(path):
+    from Evtx.Evtx import Evtx
+
+    if path.stat().st_size < 4096:
+        raise ValueError("Неполный заголовок EVTX")
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    with Evtx(str(path)) as log:
+        header = log.get_file_header()
+        if not header.verify():
+            raise ValueError("Некорректный заголовок EVTX")
+        if path.stat().st_size < 4096 + header.chunk_count() * 65536:
+            raise ValueError("В EVTX отсутствует часть заявленных блоков")
+        for index, chunk in enumerate(log.chunks(), 1):
+            end = chunk.next_record_offset()
+            if not 512 <= end <= 65536 or not chunk.verify():
+                raise ValueError(f"Повреждён блок EVTX №{index}")
+            position = 512
+            for record in chunk.records():
+                length = record.length()
+                if (record.magic() != 0x2A2A or length < 28 or
+                        position + length > end or not record.verify()):
+                    raise ValueError(f"Повреждена запись в блоке EVTX №{index}")
+                raw = record.xml()
+                yield xmlrecord(etree.fromstring(raw.encode("utf-8"), parser)), raw
+                position += length
+            if position != end:
+                raise ValueError(f"Неполная запись в блоке EVTX №{index}")
+
+
 def logrows(path):
     ext = path.suffix.lower()
-    if ext == ".xml":
+    if ext == ".evtx":
+        yield from evtx_rows(path)
+    elif ext == ".xml":
         for _, el in etree.iterparse(
             str(path),
             events=("end",),

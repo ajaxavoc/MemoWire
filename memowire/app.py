@@ -152,8 +152,8 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
         store.require(p)
         name = (file.filename or "").replace(chr(92), "/").split("/")[-1]
         ext = Path(name).suffix.lower()
-        if ext not in {".xml", ".jsonl", ".ndjson", ".csv"}:
-            raise HTTPException(422, "Выберите журнал XML, JSONL, NDJSON или CSV")
+        if ext not in {".evtx", ".xml", ".jsonl", ".ndjson", ".csv"}:
+            raise HTTPException(422, "Выберите журнал EVTX, XML, JSONL, NDJSON или CSV")
         sid = uid()
         folder = store.folder(p) / "imports" / sid
         folder.mkdir(parents=True)
