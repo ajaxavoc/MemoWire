@@ -41,13 +41,18 @@ def parse_case(folder, sid):
             custody(db, "hash", id=sid, sha256=digest.hexdigest(), bytes=consumed)
             db.commit()
             writer = Writer(db, sid)
-            count = 0
-            for count, (record, raw) in enumerate(logrows(path), 1):
-                writer.log(record, raw, count)
-                if count % 1000 == 0:
-                    db.commit()
-            if not count:
-                raise ValueError("Журнал не содержит записей")
+            if s["type"] == "disk":
+                from .disk import index_disk
+
+                count = index_disk(writer, path, db.commit)
+            else:
+                count = 0
+                for count, (record, raw) in enumerate(logrows(path), 1):
+                    writer.log(record, raw, count)
+                    if count % 1000 == 0:
+                        db.commit()
+                if not count:
+                    raise ValueError("Журнал не содержит записей")
             current = path.stat()
             if (current.st_size, current.st_mtime_ns) != (stat.st_size, stat.st_mtime_ns):
                 raise ValueError("Источник изменился во время разбора")

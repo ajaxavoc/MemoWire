@@ -31,7 +31,7 @@ function renderSources(project) {
       status.textContent = source.status === "error" ? "Ошибка: " + source.error : labels[source.status];
     }
     if (source.status === "done" || (source.status === "parsing" && source.sha256)) {
-      status.append(" · Записей: " + source.records);
+      status.append((source.type === "disk" ? " · Объектов: " : " · Записей: ") + source.records);
     }
     row.append(title, status);
     if (source.sha256) {
@@ -39,10 +39,10 @@ function renderSources(project) {
       hash.textContent = "SHA-256: " + source.sha256;
       row.append(hash);
     }
-    if (source.status === "done" && source.type === "log") {
+    if (source.status === "done" && ["log", "disk"].includes(source.type)) {
       const browse = document.createElement("button");
-      browse.textContent = "Открыть события";
-      browse.onclick = () => perform(() => showEvents(source, 0, ""));
+      browse.textContent = source.type === "disk" ? "Открыть файлы" : "Открыть события";
+      browse.onclick = () => perform(() => source.type === "disk" ? showFiles(source, 0) : showEvents(source, 0, ""));
       row.append(browse);
     }
     return row;
@@ -57,6 +57,28 @@ function renderSources(project) {
 
 const pageSize = 50;
 const filterForm = byId("filter-events");
+
+async function showFiles(source, offset) {
+  const path = "/" + encodeURIComponent(activeProject) + "/sources/" + encodeURIComponent(source.id);
+  const page = await api(path + "/files?" + new URLSearchParams({ offset, limit: pageSize }));
+  byId("file-rows").replaceChildren(...page.items.map(file => {
+    const row = document.createElement("tr");
+    const directory = file.type === "directory";
+    for (const value of [file.path, directory ? "Каталог" : "Файл", directory ? "—" : file.size, file.sha256 ?? "—"]) {
+      row.insertCell().textContent = value;
+    }
+    return row;
+  }));
+  byId("disk-title").textContent = "Файлы · " + source.name;
+  byId("file-count").textContent = page.items.length ? "Объекты " + (offset + 1) + "–" + (offset + page.items.length) : "Файлов и каталогов нет.";
+  byId("prev-files").disabled = offset === 0;
+  byId("next-files").disabled = page.next_offset === null;
+  byId("prev-files").onclick = () => perform(() => showFiles(source, Math.max(0, offset - pageSize)));
+  byId("next-files").onclick = () => perform(() => showFiles(source, page.next_offset));
+  byId("events").hidden = true;
+  byId("disk-files").hidden = false;
+  byId("disk-title").focus();
+}
 
 async function showEvents(source, offset, eid) {
   const projectPath = "/" + encodeURIComponent(activeProject);
@@ -101,6 +123,7 @@ async function showEvents(source, offset, eid) {
     event.preventDefault();
     perform(() => showEvents(source, 0, filterForm.elements.eid.value));
   };
+  byId("disk-files").hidden = true;
   byId("events").hidden = false;
   byId("events-title").focus();
 }
@@ -141,6 +164,8 @@ async function refreshSources(id, version) {
 async function openProject(id) {
   const project = await api("/" + encodeURIComponent(id) + "/open", { method: "POST" });
   byId("events").hidden = true;
+  byId("disk-files").hidden = true;
+  byId("import-disk").reset();
   activeProject = id;
   viewVersion++;
   importForm.reset();
@@ -202,7 +227,8 @@ form.onsubmit = event => {
     await openProject(project.id);
   });
 };
-importForm.onsubmit = event => {
+function uploadSource(event) {
+  const uploadForm = event.currentTarget;
   event.preventDefault();
   perform(async () => {
     const id = activeProject;
@@ -211,14 +237,16 @@ importForm.onsubmit = event => {
     byId("import-status").textContent = "Копирование файла…";
     try {
       await api("/" + encodeURIComponent(id) + "/sources", {
-        method: "POST", body: new FormData(importForm)
+        method: "POST", body: new FormData(uploadForm)
       });
-      importForm.reset();
+      uploadForm.reset();
     } finally {
       await refreshSources(id, version);
     }
   });
-};
+}
+importForm.onsubmit = uploadSource;
+byId("import-disk").onsubmit = uploadSource;
 byId("timeline").onclick = () => perform(() => showEvents(null, 0, ""));
 nameInput.oninput = () => nameInput.setCustomValidity("");
 byId("back").onclick = () => perform(catalog);

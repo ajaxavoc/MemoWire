@@ -27,10 +27,23 @@
         <label>Файл журнала (EVTX, XML, JSONL, NDJSON, CSV) <input type="file" name="file" accept=".evtx,.xml,.jsonl,.ndjson,.csv" required></label>
         <button>Добавить журнал</button>
       </form>
+      <form id="import-disk">
+        <label>Образ диска (IMG, DD) <input type="file" name="file" accept=".img,.dd" required></label>
+        <button>Добавить образ</button>
+      </form>
       <p id="import-status" role="status"></p>
       <p id="empty">В проекте пока нет источников.</p>
       <ul id="sources"></ul>
       <button type="button" id="timeline" hidden>Открыть хронологию</button>
+      <section id="disk-files" hidden aria-labelledby="disk-title">
+        <h2 id="disk-title" tabindex="-1"></h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Путь</th><th>Тип</th><th>Размер, байт</th><th>SHA-256 файла</th></tr></thead>
+          <tbody id="file-rows"></tbody>
+        </table></div>
+        <p role="status" id="file-count"></p>
+        <div class="pages"><button id="prev-files">Назад</button><button id="next-files">Далее</button></div>
+      </section>
       <section id="events" hidden aria-labelledby="events-title">
         <h2 id="events-title" tabindex="-1"></h2>
         <form id="filter-events">

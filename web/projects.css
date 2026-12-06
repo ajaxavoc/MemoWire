@@ -27,10 +27,12 @@ small, #empty { color: var(--text-2); }
 #sources progress { accent-color: var(--primary); }
 
 .table-wrap { overflow-x: auto; }
-#events table { width: 100%; border-collapse: collapse; font-size: 14px; }
-#events th, #events td { padding: 8px; text-align: left; border-bottom: 1px solid var(--line); }
-#events th { color: var(--text-2); }
+.table-wrap table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table-wrap th, .table-wrap td { padding: 8px; text-align: left; border-bottom: 1px solid var(--line); }
+.table-wrap th { color: var(--text-2); }
 .pages { display: flex; gap: 8px; margin: 12px 0; }
 .pages button:disabled { opacity: .45; cursor: default; }
 #raw-event, #process-raw { padding: 16px; background: var(--surface-1); border-radius: var(--r-md); white-space: pre-wrap; overflow-wrap: anywhere; }
 #sources button { justify-self: start; }
+
+#import-disk { margin-top: 12px; }

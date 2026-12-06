@@ -183,8 +183,12 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
         store.require(p)
         name = (file.filename or "").replace(chr(92), "/").split("/")[-1]
         ext = Path(name).suffix.lower()
-        if ext not in {".evtx", ".xml", ".jsonl", ".ndjson", ".csv"}:
-            raise HTTPException(422, "Выберите журнал EVTX, XML, JSONL, NDJSON или CSV")
+        if ext in {".img", ".dd"}:
+            kind = "disk"
+        elif ext in {".evtx", ".xml", ".jsonl", ".ndjson", ".csv"}:
+            kind = "log"
+        else:
+            raise HTTPException(422, "Выберите журнал EVTX, XML, JSONL, NDJSON, CSV или образ IMG/DD")
         sid = uid()
         folder = store.folder(p) / "imports" / sid
         folder.mkdir(parents=True)
@@ -195,7 +199,7 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             with store.case(p) as db:
                 db.execute(
                     "INSERT INTO sources(id,type,name,path,owned,status,progress,created) "
-                    "VALUES(?,'log',?,?,1,'queued',0,?)", (sid, name, str(path), now())
+                    "VALUES(?,?,?,?,1,'queued',0,?)", (sid, kind, name, str(path), now())
                 )
                 custody(db, "import", id=sid, name=name)
                 bump(db)
@@ -204,6 +208,24 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             raise
         jobs.queue.put((p, sid))
         return {"id": sid}
+
+    @r.get("/projects/{p}/sources/{sid}/files")
+    def disk_files(p: str, sid: str, offset: int = Query(0, ge=0, le=2**31-1),
+                   limit: int = Query(50, ge=1, le=200)):
+        with store.case(p) as db:
+            source = db.execute("SELECT status FROM sources WHERE id=? AND type='disk'", (sid,)).fetchone()
+            if source is None:
+                raise HTTPException(404, "Образ не найден")
+            if source["status"] != "done":
+                raise HTTPException(409, "Разбор образа не завершён")
+            rows = db.execute(
+                """SELECT json_extract(data,'$.path') AS path, json_extract(data,'$.type') AS type,
+                          json_extract(data,'$.size') AS size, json_extract(data,'$.sha') AS sha256
+                   FROM objects WHERE source=? AND t='file' ORDER BY dir, name, id LIMIT ? OFFSET ?""",
+                (sid, limit + 1, offset),
+            ).fetchall()
+            return {"items": [dict(row) for row in rows[:limit]],
+                    "next_offset": offset + limit if len(rows) > limit else None}
 
     def event_page(db, sid, eid, limit, offset):
         where = ["o.t='evt'", "s.status='done'"]

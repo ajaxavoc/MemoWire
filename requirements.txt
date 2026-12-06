@@ -5,3 +5,4 @@ python-multipart>=0.0.20,<1
 lxml>=5,<7
 PyYAML>=6,<7
 python-evtx==0.8.1
+pytsk3==20260715
