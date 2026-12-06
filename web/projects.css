@@ -32,5 +32,5 @@ small, #empty { color: var(--text-2); }
 #events th { color: var(--text-2); }
 .pages { display: flex; gap: 8px; margin: 12px 0; }
 .pages button:disabled { opacity: .45; cursor: default; }
-#raw-event { padding: 16px; background: var(--surface-1); border-radius: var(--r-md); white-space: pre-wrap; overflow-wrap: anywhere; }
+#raw-event, #process-raw { padding: 16px; background: var(--surface-1); border-radius: var(--r-md); white-space: pre-wrap; overflow-wrap: anywhere; }
 #sources button { justify-self: start; }

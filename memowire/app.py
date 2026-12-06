@@ -1,8 +1,10 @@
+import json
 import os
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
@@ -34,6 +36,35 @@ def file_lock(root):
         f.close()
         raise RuntimeError("Хранилище уже открыто другим сервером")
     return f
+
+
+def process_starts(db, event):
+    provider = str(event.get("provider") or "").casefold()
+    channel = str(event.get("channel") or "").casefold()
+    if (event.get("eid") != 3 or not event.get("host") or
+            (provider != "microsoft-windows-sysmon" and channel != "microsoft-windows-sysmon/operational")):
+        return []
+    try:
+        guid = UUID(str(dict(event["fields"]).get("ProcessGuid")))
+    except ValueError:
+        return []
+    if guid.int == 0:
+        return []
+    rows = db.execute(
+        """SELECT e.id, e.source AS source_id, s.name AS source_name,
+                  p.name, p.pid, e.time
+           FROM objects p JOIN edges link ON link.a=p.id AND link.role='src'
+           JOIN objects e ON e.id=link.b AND e.t='evt'
+           JOIN sources s ON s.id=e.source AND s.status='done'
+           WHERE p.t='proc' AND p.host=? COLLATE NOCASE
+             AND p.guid COLLATE NOCASE IN (?, ?) AND e.source=p.source
+             AND json_extract(e.data,'$.eid')=1
+             AND (lower(json_extract(e.data,'$.provider'))='microsoft-windows-sysmon'
+                  OR lower(json_extract(e.data,'$.channel'))='microsoft-windows-sysmon/operational')
+           ORDER BY e.time, e.id""",
+        (event["host"], str(guid), "{" + str(guid) + "}"),
+    )
+    return [dict(row) for row in rows]
 
 
 def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
@@ -218,13 +249,14 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
     def raw_event(p: str, sid: str, oid: str):
         with store.case(p) as db:
             row = db.execute(
-                """SELECT raw FROM objects JOIN sources ON sources.id=objects.source
+                """SELECT raw, data FROM objects JOIN sources ON sources.id=objects.source
                    WHERE objects.id=? AND source=? AND t='evt' AND sources.status='done'""",
                 (oid, sid),
             ).fetchone()
             if row is None:
                 raise HTTPException(404, "Запись не найдена")
-            return {"raw": row["raw"]}
+            event = json.loads(row["data"])
+            return {"raw": row["raw"], "process_starts": process_starts(db, event)}
 
     app.include_router(r)
     return app

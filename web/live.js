@@ -66,6 +66,7 @@ async function showEvents(source, offset, eid) {
   if (eid !== "") params.set("eid", eid);
   const page = await api(path + "?" + params);
   const raw = byId("raw-event");
+  byId("process-starts").hidden = true;
   raw.hidden = true;
   raw.textContent = "";
   filterForm.elements.eid.value = eid;
@@ -81,9 +82,10 @@ async function showEvents(source, offset, eid) {
     button.textContent = "Открыть запись";
     button.onclick = () => perform(async () => {
       const result = await api(sourcePath(record.source_id) + "/" + encodeURIComponent(record.id) + "/raw");
+      renderProcessStarts(result.process_starts, sourcePath);
       raw.textContent = result.raw;
       raw.hidden = false;
-      raw.scrollIntoView({ block: "nearest" });
+      (result.process_starts.length ? byId("process-starts") : raw).scrollIntoView({ block: "nearest" });
     });
     row.insertCell().append(button);
     return row;
@@ -101,6 +103,26 @@ async function showEvents(source, offset, eid) {
   };
   byId("events").hidden = false;
   byId("events-title").focus();
+}
+
+function renderProcessStarts(starts, sourcePath) {
+  const panel = byId("process-starts");
+  const raw = byId("process-raw");
+  raw.hidden = true;
+  raw.textContent = "";
+  panel.hidden = starts.length === 0;
+  panel.querySelector("ul").replaceChildren(...starts.map(start => {
+    const item = document.createElement("li");
+    const link = document.createElement("button");
+    link.textContent = [start.name, "PID " + start.pid, start.source_name, start.time].filter(Boolean).join(" · ");
+    link.onclick = () => perform(async () => {
+      const record = await api(sourcePath(start.source_id) + "/" + encodeURIComponent(start.id) + "/raw");
+      raw.textContent = record.raw;
+      raw.hidden = false;
+    });
+    item.append(link);
+    return item;
+  }));
 }
 
 async function refreshSources(id, version) {
