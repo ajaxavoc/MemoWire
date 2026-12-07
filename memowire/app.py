@@ -38,6 +38,16 @@ def file_lock(root):
     return f
 
 
+def has_sha256(hashes, expected):
+    if not isinstance(hashes, str):
+        return False
+    for item in hashes.split(","):
+        algorithm, _, digest = item.partition("=")
+        if algorithm.strip().upper() == "SHA256" and digest.strip().lower() == expected:
+            return True
+    return False
+
+
 def process_starts(db, event):
     provider = str(event.get("provider") or "").casefold()
     channel = str(event.get("channel") or "").casefold()
@@ -219,7 +229,7 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             if source["status"] != "done":
                 raise HTTPException(409, "Разбор образа не завершён")
             rows = db.execute(
-                """SELECT json_extract(data,'$.path') AS path, json_extract(data,'$.type') AS type,
+                """SELECT id, json_extract(data,'$.path') AS path, json_extract(data,'$.type') AS type,
                           json_extract(data,'$.size') AS size, json_extract(data,'$.sha') AS sha256
                    FROM objects WHERE source=? AND t='file' ORDER BY dir, name, id LIMIT ? OFFSET ?""",
                 (sid, limit + 1, offset),
@@ -227,10 +237,36 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             return {"items": [dict(row) for row in rows[:limit]],
                     "next_offset": offset + limit if len(rows) > limit else None}
 
-    def event_page(db, sid, eid, limit, offset):
+    @r.get("/projects/{p}/sources/{sid}/files/{fid}/starts")
+    def file_starts(p: str, sid: str, fid: str, offset: int = Query(0, ge=0, le=2**31-1),
+                    limit: int = Query(50, ge=1, le=200)):
+        with store.case(p) as db:
+            row = db.execute(
+                """SELECT json_extract(o.data,'$.sha') AS sha FROM objects o
+                   JOIN sources s ON s.id=o.source
+                   WHERE o.id=? AND o.source=? AND o.t='file' AND s.type='disk'
+                     AND s.status='done' AND json_extract(o.data,'$.type')='file'""",
+                (fid, sid),
+            ).fetchone()
+            if not row or not row["sha"]:
+                raise HTTPException(404, "Файл с SHA-256 не найден")
+            db.create_function("has_sha256", 2, has_sha256, deterministic=True)
+            return event_page(db, None, 1, limit, offset, file_hash=row["sha"])
+
+    def event_page(db, sid, eid, limit, offset, file_hash=None):
         where = ["o.t='evt'", "s.status='done'"]
         args = []
-        if sid is None:
+        if file_hash is not None:
+            where.extend([
+                "s.type='log'",
+                """(lower(json_extract(o.data,'$.provider'))='microsoft-windows-sysmon'
+                     OR lower(json_extract(o.data,'$.channel'))='microsoft-windows-sysmon/operational')""",
+                """EXISTS (SELECT 1 FROM json_each(o.data,'$.fields') field
+                           WHERE json_extract(field.value,'$[0]')='Hashes'
+                             AND has_sha256(json_extract(field.value,'$[1]'), ?))""",
+            ])
+            args.append(file_hash)
+        elif sid is None:
             where.append("o.time IS NOT NULL")
         else:
             where.append("o.source=?")

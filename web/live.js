@@ -67,6 +67,13 @@ async function showFiles(source, offset) {
     for (const value of [file.path, directory ? "Каталог" : "Файл", directory ? "—" : file.size, file.sha256 ?? "—"]) {
       row.insertCell().textContent = value;
     }
+    const actions = row.insertCell();
+    if (!directory && file.sha256) {
+      const button = document.createElement("button");
+      button.textContent = "Найти запуски по SHA-256";
+      button.onclick = () => perform(() => showEvents(source, 0, "", file));
+      actions.append(button);
+    }
     return row;
   }));
   byId("disk-title").textContent = "Файлы · " + source.name;
@@ -80,10 +87,12 @@ async function showFiles(source, offset) {
   byId("disk-title").focus();
 }
 
-async function showEvents(source, offset, eid) {
+async function showEvents(source, offset, eid, file = null) {
   const projectPath = "/" + encodeURIComponent(activeProject);
   const sourcePath = id => projectPath + "/sources/" + encodeURIComponent(id) + "/events";
-  const path = source ? sourcePath(source.id) : projectPath + "/timeline";
+  let path = source ? sourcePath(source.id) : projectPath + "/timeline";
+  if (file) path = projectPath + "/sources/" + encodeURIComponent(source.id) + "/files/" + encodeURIComponent(file.id) + "/starts";
+  const showSource = !source || Boolean(file);
   const params = new URLSearchParams({ offset, limit: pageSize });
   if (eid !== "") params.set("eid", eid);
   const page = await api(path + "?" + params);
@@ -92,14 +101,15 @@ async function showEvents(source, offset, eid) {
   raw.hidden = true;
   raw.textContent = "";
   filterForm.elements.eid.value = eid;
-  byId("events-title").textContent = source ? "События · " + source.name : "Хронология проекта";
-  byId("event-source-heading").hidden = Boolean(source);
+  filterForm.hidden = Boolean(file);
+  byId("events-title").textContent = file ? "Запуски с тем же SHA-256 · " + file.path : source ? "События · " + source.name : "Хронология проекта";
+  byId("event-source-heading").hidden = !showSource;
   byId("event-rows").replaceChildren(...page.items.map(record => {
     const row = document.createElement("tr");
     for (const value of [record.time, record.eid, record.host, record.provider]) {
       row.insertCell().textContent = value ?? "—";
     }
-    if (!source) row.insertCell().textContent = record.source_name;
+    if (showSource) row.insertCell().textContent = record.source_name;
     const button = document.createElement("button");
     button.textContent = "Открыть запись";
     button.onclick = () => perform(async () => {
@@ -114,11 +124,11 @@ async function showEvents(source, offset, eid) {
   }));
   byId("event-count").textContent = page.items.length
     ? "Записи " + (offset + 1) + "–" + (offset + page.items.length)
-    : (source ? "События не найдены." : "События с указанным временем не найдены.");
+    : (file ? "Запусков с таким SHA-256 в журналах проекта нет." : source ? "События не найдены." : "События с указанным временем не найдены.");
   byId("prev-events").disabled = offset === 0;
   byId("next-events").disabled = page.next_offset === null;
-  byId("prev-events").onclick = () => perform(() => showEvents(source, Math.max(0, offset - pageSize), eid));
-  byId("next-events").onclick = () => perform(() => showEvents(source, page.next_offset, eid));
+  byId("prev-events").onclick = () => perform(() => showEvents(source, Math.max(0, offset - pageSize), eid, file));
+  byId("next-events").onclick = () => perform(() => showEvents(source, page.next_offset, eid, file));
   filterForm.onsubmit = event => {
     event.preventDefault();
     perform(() => showEvents(source, 0, filterForm.elements.eid.value));

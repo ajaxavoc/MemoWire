@@ -10,7 +10,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(
 header { padding: 18px 5vw; border-bottom: 1px solid var(--line); font: bold 20px var(--brand); }
 main { margin: 24px auto; width: min(940px, 92%); }
 h1 { overflow-wrap: anywhere; }
-form, label { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+form:not([hidden]), label { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 input, button { font: inherit; color: inherit; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface-2); }
 button { cursor: pointer; }
 form button { background: var(--primary); }
