@@ -102,6 +102,12 @@ async function showEvents(source, offset, eid, file = null) {
   raw.textContent = "";
   filterForm.elements.eid.value = eid;
   filterForm.hidden = Boolean(file);
+  const download = byId("export-timeline");
+  download.hidden = Boolean(source);
+  if (!source) {
+    const filter = eid === "" ? "" : "?" + new URLSearchParams({ eid });
+    download.href = "/api/v1/projects" + projectPath + "/timeline/export" + filter;
+  }
   byId("events-title").textContent = file ? "Запуски с тем же SHA-256 · " + file.path : source ? "События · " + source.name : "Хронология проекта";
   byId("event-source-heading").hidden = !showSource;
   byId("event-rows").replaceChildren(...page.items.map(record => {

@@ -36,3 +36,5 @@ small, #empty { color: var(--text-2); }
 #sources button { justify-self: start; }
 
 #import-disk { margin-top: 12px; }
+
+#export-timeline:not([hidden]) { display: inline-block; margin-top: 12px; color: var(--primary-hi); }

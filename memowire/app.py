@@ -6,13 +6,14 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
 
+import aiosqlite
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .jobs import Jobs
 from . import contracts, models
-from .store import Store, connection, migrate, now, uid, bump, custody
+from .store import Store, connection, migrate, now, uid, bump, custody, encode
 
 BASE = Path(__file__).resolve().parent.parent
 
@@ -253,7 +254,7 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             db.create_function("has_sha256", 2, has_sha256, deterministic=True)
             return event_page(db, None, 1, limit, offset, file_hash=row["sha"])
 
-    def event_page(db, sid, eid, limit, offset, file_hash=None):
+    def event_query(sid, eid, file_hash=None, *, include_evidence=False):
         where = ["o.t='evt'", "s.status='done'"]
         args = []
         if file_hash is not None:
@@ -275,14 +276,17 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             where.append("json_extract(o.data,'$.eid')=?")
             args.append(eid)
         order = "o.time, o.id" if sid is None else "o.time DESC, o.id"
-        rows = db.execute(
-            f"""SELECT o.id, o.time, o.host, o.source AS source_id, s.name AS source_name,
-                       json_extract(o.data,'$.eid') AS eid,
-                       json_extract(o.data,'$.provider') AS provider
-                FROM objects o JOIN sources s ON s.id=o.source
-                WHERE {' AND '.join(where)} ORDER BY {order} LIMIT ? OFFSET ?""",
-            (*args, limit + 1, offset),
-        ).fetchall()
+        evidence = ", s.sha256 AS source_sha256, o.raw AS raw" if include_evidence else ""
+        sql = f"""SELECT o.id, o.time, o.host, o.source AS source_id, s.name AS source_name,
+                         json_extract(o.data,'$.eid') AS eid,
+                         json_extract(o.data,'$.provider') AS provider {evidence}
+                  FROM objects o JOIN sources s ON s.id=o.source
+                  WHERE {' AND '.join(where)} ORDER BY {order}"""
+        return sql, args
+
+    def event_page(db, sid, eid, limit, offset, file_hash=None):
+        sql, args = event_query(sid, eid, file_hash)
+        rows = db.execute(sql + " LIMIT ? OFFSET ?", (*args, limit + 1, offset)).fetchall()
         return {"items": [dict(row) for row in rows[:limit]],
                 "next_offset": offset + limit if len(rows) > limit else None}
 
@@ -291,6 +295,24 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
                  limit: int = Query(50, ge=1, le=200), eid: int | None = None):
         with store.case(p) as db:
             return event_page(db, None, eid, limit, offset)
+
+    @r.get("/projects/{p}/timeline/export")
+    def export_timeline(p: str, eid: int | None = None):
+        store.require(p)
+        uri = (store.folder(p) / "case.sqlite").as_uri() + "?mode=ro"
+        sql, args = event_query(None, eid, include_evidence=True)
+
+        async def lines():
+            async with aiosqlite.connect(uri, uri=True) as db:
+                db.row_factory = aiosqlite.Row
+                async with db.execute(sql, args) as cursor:
+                    async for row in cursor:
+                        yield (encode({"project_id": p, **dict(row)}) + "\n").encode("utf-8")
+
+        return StreamingResponse(
+            lines(), media_type="application/x-ndjson",
+            headers={"Content-Disposition": f'attachment; filename="memowire-{p}-timeline.jsonl"'},
+        )
 
     @r.get("/projects/{p}/sources/{sid}/events")
     def source_events(p: str, sid: str, offset: int = Query(0, ge=0, le=2**31-1),
