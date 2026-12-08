@@ -31,7 +31,8 @@ function renderSources(project) {
       status.textContent = source.status === "error" ? "Ошибка: " + source.error : labels[source.status];
     }
     if (source.status === "done" || (source.status === "parsing" && source.sha256)) {
-      status.append((source.type === "disk" ? " · Объектов: " : " · Записей: ") + source.records);
+      const units = { disk: "Объектов", mem: "Модулей", log: "Записей" };
+      status.append(" · " + units[source.type] + ": " + source.records);
     }
     row.append(title, status);
     if (source.sha256) {
@@ -39,10 +40,11 @@ function renderSources(project) {
       hash.textContent = "SHA-256: " + source.sha256;
       row.append(hash);
     }
-    if (source.status === "done" && ["log", "disk"].includes(source.type)) {
+    if (source.status === "done" && ["log", "disk", "mem"].includes(source.type)) {
       const browse = document.createElement("button");
-      browse.textContent = source.type === "disk" ? "Открыть файлы" : "Открыть события";
-      browse.onclick = () => perform(() => source.type === "disk" ? showFiles(source, 0) : showEvents(source, 0, ""));
+      const captions = { disk: "Открыть файлы", mem: "Открыть модули", log: "Открыть события" };
+      browse.textContent = captions[source.type];
+      browse.onclick = () => perform(() => source.type === "log" ? showEvents(source, 0, "") : showObjects(source, 0));
       row.append(browse);
     }
     return row;
@@ -58,15 +60,25 @@ function renderSources(project) {
 const pageSize = 50;
 const filterForm = byId("filter-events");
 
-async function showFiles(source, offset) {
+async function showObjects(source, offset) {
   const path = "/" + encodeURIComponent(activeProject) + "/sources/" + encodeURIComponent(source.id);
-  const page = await api(path + "/files?" + new URLSearchParams({ offset, limit: pageSize }));
+  const memory = source.type === "mem";
+  const endpoint = memory ? "/modules?" : "/files?";
+  const page = await api(path + endpoint + new URLSearchParams({ offset, limit: pageSize }));
+  const columns = memory ? ["Модуль", "Базовый адрес", "Размер, байт"] :
+    ["Путь", "Тип", "Размер, байт", "SHA-256 файла", "События Sysmon"];
+  byId("object-columns").replaceChildren(...columns.map(label => {
+    const th = document.createElement("th");
+    th.textContent = label;
+    return th;
+  }));
   byId("file-rows").replaceChildren(...page.items.map(file => {
     const row = document.createElement("tr");
     const directory = file.type === "directory";
-    for (const value of [file.path, directory ? "Каталог" : "Файл", directory ? "—" : file.size, file.sha256 ?? "—"]) {
-      row.insertCell().textContent = value;
-    }
+    const values = memory ? [file.path, file.base, file.size] :
+      [file.path, directory ? "Каталог" : "Файл", directory ? "—" : file.size, file.sha256 ?? "—"];
+    for (const value of values) row.insertCell().textContent = value;
+    if (memory) return row;
     const actions = row.insertCell();
     if (!directory && file.sha256) {
       const button = document.createElement("button");
@@ -76,12 +88,12 @@ async function showFiles(source, offset) {
     }
     return row;
   }));
-  byId("disk-title").textContent = "Файлы · " + source.name;
-  byId("file-count").textContent = page.items.length ? "Объекты " + (offset + 1) + "–" + (offset + page.items.length) : "Файлов и каталогов нет.";
+  byId("disk-title").textContent = (memory ? "Модули · " : "Файлы · ") + source.name;
+  byId("file-count").textContent = page.items.length ? "Объекты " + (offset + 1) + "–" + (offset + page.items.length) : "Объектов нет.";
   byId("prev-files").disabled = offset === 0;
   byId("next-files").disabled = page.next_offset === null;
-  byId("prev-files").onclick = () => perform(() => showFiles(source, Math.max(0, offset - pageSize)));
-  byId("next-files").onclick = () => perform(() => showFiles(source, page.next_offset));
+  byId("prev-files").onclick = () => perform(() => showObjects(source, Math.max(0, offset - pageSize)));
+  byId("next-files").onclick = () => perform(() => showObjects(source, page.next_offset));
   byId("events").hidden = true;
   byId("disk-files").hidden = false;
   byId("disk-title").focus();
@@ -182,6 +194,7 @@ async function openProject(id) {
   byId("events").hidden = true;
   byId("disk-files").hidden = true;
   byId("import-disk").reset();
+  byId("import-memory").reset();
   activeProject = id;
   viewVersion++;
   importForm.reset();
@@ -263,6 +276,7 @@ function uploadSource(event) {
 }
 importForm.onsubmit = uploadSource;
 byId("import-disk").onsubmit = uploadSource;
+byId("import-memory").onsubmit = uploadSource;
 byId("timeline").onclick = () => perform(() => showEvents(null, 0, ""));
 nameInput.oninput = () => nameInput.setCustomValidity("");
 byId("back").onclick = () => perform(catalog);

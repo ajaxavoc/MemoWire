@@ -27,7 +27,7 @@ class ProjectView(BaseModel):
 class Artifact(BaseModel):
     model_config = ConfigDict(extra="allow")
     id: str
-    t: Literal["proc", "file", "net", "alr", "evt"]
+    t: Literal["proc", "file", "net", "alr", "evt", "module"]
     source_id: str | None = None
 
 

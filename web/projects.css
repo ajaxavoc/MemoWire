@@ -35,6 +35,6 @@ small, #empty { color: var(--text-2); }
 #raw-event, #process-raw { padding: 16px; background: var(--surface-1); border-radius: var(--r-md); white-space: pre-wrap; overflow-wrap: anywhere; }
 #sources button { justify-self: start; }
 
-#import-disk { margin-top: 12px; }
+#import-disk, #import-memory { margin-top: 12px; }
 
 #export-timeline:not([hidden]) { display: inline-block; margin-top: 12px; color: var(--primary-hi); }

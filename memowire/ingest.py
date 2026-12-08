@@ -10,6 +10,7 @@ from .store import encode
 
 RULES = yaml.safe_load(Path(__file__).with_name("rules.yaml").read_text("utf8"))
 DEFAULTS = {
+    "module": {},
     "proc": dict.fromkeys(
         "name pid ppid host user start end path cmd guid par pn sha file src".split()
     )

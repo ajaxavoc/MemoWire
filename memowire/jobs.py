@@ -45,6 +45,10 @@ def parse_case(folder, sid):
                 from .disk import index_disk
 
                 count = index_disk(writer, path, db.commit)
+            elif s["type"] == "mem":
+                from .minidump import index_modules
+
+                count = index_modules(writer, path, db.commit)
             else:
                 count = 0
                 for count, (record, raw) in enumerate(logrows(path), 1):

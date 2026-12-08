@@ -196,10 +196,12 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
         ext = Path(name).suffix.lower()
         if ext in {".img", ".dd"}:
             kind = "disk"
+        elif ext in {".dmp", ".mdmp"}:
+            kind = "mem"
         elif ext in {".evtx", ".xml", ".jsonl", ".ndjson", ".csv"}:
             kind = "log"
         else:
-            raise HTTPException(422, "Выберите журнал EVTX, XML, JSONL, NDJSON, CSV или образ IMG/DD")
+            raise HTTPException(422, "Выберите журнал EVTX, XML, JSONL, NDJSON, CSV или образ IMG/DD, либо MiniDump DMP/MDMP")
         sid = uid()
         folder = store.folder(p) / "imports" / sid
         folder.mkdir(parents=True)
@@ -233,6 +235,24 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
                 """SELECT id, json_extract(data,'$.path') AS path, json_extract(data,'$.type') AS type,
                           json_extract(data,'$.size') AS size, json_extract(data,'$.sha') AS sha256
                    FROM objects WHERE source=? AND t='file' ORDER BY dir, name, id LIMIT ? OFFSET ?""",
+                (sid, limit + 1, offset),
+            ).fetchall()
+            return {"items": [dict(row) for row in rows[:limit]],
+                    "next_offset": offset + limit if len(rows) > limit else None}
+
+    @r.get("/projects/{p}/sources/{sid}/modules")
+    def memory_modules(p: str, sid: str, offset: int = Query(0, ge=0, le=2**31-1),
+                       limit: int = Query(50, ge=1, le=200)):
+        with store.case(p) as db:
+            source = db.execute("SELECT status FROM sources WHERE id=? AND type='mem'", (sid,)).fetchone()
+            if source is None:
+                raise HTTPException(404, "Дамп не найден")
+            if source["status"] != "done":
+                raise HTTPException(409, "Разбор дампа не завершён")
+            rows = db.execute(
+                """SELECT json_extract(data,'$.path') AS path, json_extract(data,'$.base') AS base,
+                          json_extract(data,'$.size') AS size FROM objects
+                   WHERE source=? AND t='module' ORDER BY base, id LIMIT ? OFFSET ?""",
                 (sid, limit + 1, offset),
             ).fetchall()
             return {"items": [dict(row) for row in rows[:limit]],

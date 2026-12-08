@@ -153,7 +153,7 @@ class Store:
                 dict(r)
                 for r in db.execute(
                     "SELECT id,type,name,status,progress,sha256,error, "
-                    "(SELECT COUNT(*) FROM objects WHERE source=sources.id AND t=CASE sources.type WHEN 'disk' THEN 'file' ELSE 'evt' END) AS records "
+                    "(SELECT COUNT(*) FROM objects WHERE source=sources.id AND t=CASE sources.type WHEN 'disk' THEN 'file' WHEN 'mem' THEN 'module' ELSE 'evt' END) AS records "
                     "FROM sources ORDER BY created"
                 )
             ]
