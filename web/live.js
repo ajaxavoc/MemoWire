@@ -94,6 +94,7 @@ async function showObjects(source, offset) {
   byId("next-files").disabled = page.next_offset === null;
   byId("prev-files").onclick = () => perform(() => showObjects(source, Math.max(0, offset - pageSize)));
   byId("next-files").onclick = () => perform(() => showObjects(source, page.next_offset));
+  byId("record-detail").hidden = true;
   byId("events").hidden = true;
   byId("disk-files").hidden = false;
   byId("disk-title").focus();
@@ -108,10 +109,7 @@ async function showEvents(source, offset, eid, file = null) {
   const params = new URLSearchParams({ offset, limit: pageSize });
   if (eid !== "") params.set("eid", eid);
   const page = await api(path + "?" + params);
-  const raw = byId("raw-event");
-  byId("process-starts").hidden = true;
-  raw.hidden = true;
-  raw.textContent = "";
+  byId("record-detail").hidden = true;
   filterForm.elements.eid.value = eid;
   filterForm.hidden = Boolean(file);
   const download = byId("export-timeline");
@@ -130,13 +128,7 @@ async function showEvents(source, offset, eid, file = null) {
     if (showSource) row.insertCell().textContent = record.source_name;
     const button = document.createElement("button");
     button.textContent = "Открыть запись";
-    button.onclick = () => perform(async () => {
-      const result = await api(sourcePath(record.source_id) + "/" + encodeURIComponent(record.id) + "/raw");
-      renderProcessStarts(result.process_starts, sourcePath);
-      raw.textContent = result.raw;
-      raw.hidden = false;
-      (result.process_starts.length ? byId("process-starts") : raw).scrollIntoView({ block: "nearest" });
-    });
+    button.onclick = () => perform(() => openRecord(record));
     row.insertCell().append(button);
     return row;
   }));
@@ -154,6 +146,59 @@ async function showEvents(source, offset, eid, file = null) {
   byId("disk-files").hidden = true;
   byId("events").hidden = false;
   byId("events-title").focus();
+}
+
+function renderFindings(items) {
+  byId("findings").hidden = items.length === 0;
+  byId("finding-list").replaceChildren(...items.map(item => {
+    const row = document.createElement("li");
+    const open = document.createElement("button");
+    open.textContent = eventTitle(item);
+    open.onclick = () => perform(() => openRecord({ ...item, id: item.object_id }));
+    const note = document.createElement("p");
+    note.textContent = item.note;
+    const remove = document.createElement("button");
+    remove.textContent = "Удалить находку";
+    remove.onclick = () => perform(async () => {
+      if (!window.confirm("Удалить находку и её заметку?")) return;
+      const path = "/" + encodeURIComponent(activeProject) + "/findings";
+      await api(path + "/" + encodeURIComponent(item.id), { method: "DELETE" });
+      byId("record-detail").hidden = true;
+      renderFindings(await api(path));
+    });
+    row.append(open, note, remove);
+    return row;
+  }));
+}
+
+function eventTitle(record) {
+  return [record.source_name, "Event ID " + (record.eid ?? "—"), record.host, record.time,
+          record.object_id ?? record.id].filter(Boolean).join(" · ");
+}
+
+async function openRecord(record) {
+  const projectPath = "/" + encodeURIComponent(activeProject);
+  const sourcePath = id => projectPath + "/sources/" + encodeURIComponent(id) + "/events";
+  const data = await api(sourcePath(record.source_id) + "/" + encodeURIComponent(record.id) + "/raw");
+  renderProcessStarts(data.process_starts, sourcePath);
+  byId("record-title").textContent = eventTitle(record);
+  byId("raw-event").textContent = data.raw;
+  const form = byId("save-finding");
+  form.elements.note.value = data.note ?? "";
+  byId("finding-status").textContent = "";
+  form.onsubmit = event => {
+    event.preventDefault();
+    perform(async () => {
+      await api(projectPath + "/sources/" + encodeURIComponent(record.source_id) + "/findings", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ object_id: record.id, note: form.elements.note.value })
+      });
+      renderFindings(await api(projectPath + "/findings"));
+      byId("finding-status").textContent = "Находка сохранена.";
+    });
+  };
+  byId("record-detail").hidden = false;
+  byId("record-title").focus();
 }
 
 function renderProcessStarts(starts, sourcePath) {
@@ -190,7 +235,10 @@ async function refreshSources(id, version) {
 }
 
 async function openProject(id) {
-  const project = await api("/" + encodeURIComponent(id) + "/open", { method: "POST" });
+  const path = "/" + encodeURIComponent(id);
+  const project = await api(path + "/open", { method: "POST" });
+  renderFindings(await api(path + "/findings"));
+  byId("record-detail").hidden = true;
   byId("events").hidden = true;
   byId("disk-files").hidden = true;
   byId("import-disk").reset();

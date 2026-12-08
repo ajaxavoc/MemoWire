@@ -345,18 +345,57 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
                 raise HTTPException(409, "Разбор источника не завершён")
             return event_page(db, sid, eid, limit, offset)
 
+    @r.get("/projects/{p}/findings")
+    def findings(p: str):
+        with store.case(p) as db:
+            return [dict(row) for row in db.execute(
+                """SELECT f.id, f.object_id, f.note, f.created_at, o.time, o.host,
+                          json_extract(o.data,'$.eid') AS eid, o.source AS source_id,
+                          s.name AS source_name
+                   FROM findings f JOIN objects o ON o.id=f.object_id
+                   JOIN sources s ON s.id=o.source WHERE o.t='evt' AND s.status='done'
+                   ORDER BY f.created_at DESC, f.id"""
+            )]
+
+    @r.post("/projects/{p}/sources/{sid}/findings")
+    def save_finding(p: str, sid: str, body: models.Finding):
+        with store.case(p) as db:
+            record = db.execute(
+                """SELECT o.id FROM objects o JOIN sources s ON s.id=o.source
+                   WHERE o.id=? AND o.source=? AND o.t='evt' AND s.status='done'""",
+                (body.object_id, sid),
+            ).fetchone()
+            if record is None:
+                raise HTTPException(404, "Запись не найдена")
+            db.execute(
+                """INSERT INTO findings(id,object_id,note,created_at) VALUES(?,?,?,?)
+                   ON CONFLICT(object_id) DO UPDATE SET note=excluded.note""",
+                (uid(), body.object_id, body.note, now()),
+            )
+            bump(db)
+            return dict(db.execute("SELECT * FROM findings WHERE object_id=?", (body.object_id,)).fetchone())
+
+    @r.delete("/projects/{p}/findings/{fid}")
+    def remove_finding(p: str, fid: str):
+        with store.case(p) as db:
+            if not db.execute("DELETE FROM findings WHERE id=?", (fid,)).rowcount:
+                raise HTTPException(404, "Находка не найдена")
+            bump(db)
+            return {"deleted": fid}
+
     @r.get("/projects/{p}/sources/{sid}/events/{oid}/raw")
     def raw_event(p: str, sid: str, oid: str):
         with store.case(p) as db:
             row = db.execute(
-                """SELECT raw, data FROM objects JOIN sources ON sources.id=objects.source
+                """SELECT raw, data, f.note FROM objects JOIN sources ON sources.id=objects.source
+                   LEFT JOIN findings f ON f.object_id=objects.id
                    WHERE objects.id=? AND source=? AND t='evt' AND sources.status='done'""",
                 (oid, sid),
             ).fetchone()
             if row is None:
                 raise HTTPException(404, "Запись не найдена")
             event = json.loads(row["data"])
-            return {"raw": row["raw"], "process_starts": process_starts(db, event)}
+            return {"raw": row["raw"], "note": row["note"], "process_starts": process_starts(db, event)}
 
     app.include_router(r)
     return app

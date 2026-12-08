@@ -38,6 +38,10 @@
       <p id="import-status" role="status"></p>
       <p id="empty">В проекте пока нет источников.</p>
       <ul id="sources"></ul>
+      <section id="findings" hidden>
+        <h2>Находки проекта</h2>
+        <ul id="finding-list"></ul>
+      </section>
       <button type="button" id="timeline" hidden>Открыть хронологию</button>
       <section id="disk-files" hidden aria-labelledby="disk-title">
         <h2 id="disk-title" tabindex="-1"></h2>
@@ -64,12 +68,20 @@
           <button type="button" id="prev-events">Назад</button>
           <button type="button" id="next-events">Далее</button>
         </div>
+      </section>
+      <section id="record-detail" hidden>
+        <h3 id="record-title" tabindex="-1"></h3>
         <div id="process-starts" hidden>
           <h3>Связанные события запуска процесса</h3>
           <ul></ul>
           <pre id="process-raw" hidden></pre>
         </div>
-        <pre id="raw-event" aria-label="Содержимое записи" hidden></pre>
+        <pre id="raw-event" aria-label="Содержимое записи"></pre>
+        <form id="save-finding">
+          <label>Заметка к событию <textarea name="note" maxlength="16000" rows="3"></textarea></label>
+          <button>Сохранить находку</button>
+        </form>
+        <p id="finding-status" role="status"></p>
       </section>
     </section>
     <p role="alert" id="error"></p>
