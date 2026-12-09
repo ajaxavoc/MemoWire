@@ -244,6 +244,7 @@ async function openProject(id) {
   byId("import-disk").reset();
   byId("import-memory").reset();
   activeProject = id;
+  byId("findings-report").href = "/api/v1/projects" + path + "/findings/report.docx";
   viewVersion++;
   importForm.reset();
   byId("import-status").textContent = "";

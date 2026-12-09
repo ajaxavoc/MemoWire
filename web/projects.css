@@ -37,7 +37,7 @@ small, #empty { color: var(--text-2); }
 
 #import-disk, #import-memory { margin-top: 12px; }
 
-#export-timeline:not([hidden]) { display: inline-block; margin-top: 12px; color: var(--primary-hi); }
+#findings-report, #export-timeline:not([hidden]) { display: inline-block; margin-top: 12px; color: var(--primary-hi); }
 
 #save-finding textarea { background: var(--surface-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 8px; max-width: 100%; font: inherit; }
 #finding-list p { white-space: pre-wrap; overflow-wrap: anywhere; }

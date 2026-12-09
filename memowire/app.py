@@ -8,7 +8,7 @@ from uuid import UUID
 
 import aiosqlite
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .jobs import Jobs
@@ -345,17 +345,34 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
                 raise HTTPException(409, "Разбор источника не завершён")
             return event_page(db, sid, eid, limit, offset)
 
+    def saved_findings(db, *, include_evidence=False):
+        evidence = ", o.raw, s.sha256" if include_evidence else ""
+        return db.execute(
+            f"""SELECT f.id, f.object_id, f.note, f.created_at, o.time, o.host,
+                       json_extract(o.data,'$.eid') AS eid, o.source AS source_id,
+                       s.name AS source_name {evidence}
+                FROM findings f JOIN objects o ON o.id=f.object_id
+                JOIN sources s ON s.id=o.source WHERE o.t='evt' AND s.status='done'
+                ORDER BY f.created_at DESC, f.id"""
+        )
+
     @r.get("/projects/{p}/findings")
     def findings(p: str):
         with store.case(p) as db:
-            return [dict(row) for row in db.execute(
-                """SELECT f.id, f.object_id, f.note, f.created_at, o.time, o.host,
-                          json_extract(o.data,'$.eid') AS eid, o.source AS source_id,
-                          s.name AS source_name
-                   FROM findings f JOIN objects o ON o.id=f.object_id
-                   JOIN sources s ON s.id=o.source WHERE o.t='evt' AND s.status='done'
-                   ORDER BY f.created_at DESC, f.id"""
-            )]
+            return [dict(row) for row in saved_findings(db)]
+
+    @r.get("/projects/{p}/findings/report.docx")
+    def findings_report(p: str):
+        from .report import build_findings_report
+
+        project = store.require(p)
+        with store.case(p) as db:
+            rows = saved_findings(db, include_evidence=True).fetchall()
+        return Response(
+            build_findings_report(project, rows),
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="memowire-{p}-findings.docx"'},
+        )
 
     @r.post("/projects/{p}/sources/{sid}/findings")
     def save_finding(p: str, sid: str, body: models.Finding):
