@@ -8,3 +8,4 @@ python-evtx==0.8.1
 pytsk3==20260715
 aiosqlite>=0.20,<1
 python-docx>=1.2,<2
+libewf-python==20260924

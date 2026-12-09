@@ -1,5 +1,6 @@
-"""Index allocated entries in a read-only raw disk image."""
+"""Index allocated entries in a read-only disk image."""
 import hashlib
+from contextlib import contextmanager
 from pathlib import PureWindowsPath
 from .ingest import slug
 
@@ -16,10 +17,56 @@ def read_file(entry, size):
     return digest.hexdigest()
 
 
+@contextmanager
+def open_image(path, tsk):
+    if path.suffix.lower() != ".e01":
+        image = tsk.Img_Info(str(path), type=tsk.TSK_IMG_TYPE_RAW)
+        try:
+            yield image
+        finally:
+            image.close()
+        return
+
+    import pyewf
+
+    # A classic EWF segment ends in a 76-byte section descriptor.
+    with path.open("rb") as segment:
+        if segment.read(8) != b"EVF\x09\x0d\x0a\xff\x00" or segment.seek(0, 2) < 89:
+            raise ValueError("Некорректный заголовок E01")
+        segment.seek(-76, 2)
+        terminator = segment.read(16).rstrip(b"\0")
+        if terminator == b"next":
+            raise ValueError("Требуются дополнительные сегменты: поддерживается только односегментный E01")
+        if terminator != b"done":
+            raise ValueError("Отсутствует завершающая секция образа E01")
+
+    handle = pyewf.handle()
+    handle.open([str(path)])
+    try:
+        class EwfImage(tsk.Img_Info):
+            def read(self, offset, size):
+                return handle.read_buffer_at_offset(size, offset)
+
+            def get_size(self):
+                return handle.get_media_size()
+
+        image = EwfImage(url="", type=tsk.TSK_IMG_TYPE_EXTERNAL)
+        try:
+            yield image
+        finally:
+            image.close()
+    finally:
+        handle.close()
+
+
 def index_disk(w, path, commit_batch):
     import pytsk3 as tsk
 
-    img = tsk.Img_Info(str(path), type=tsk.TSK_IMG_TYPE_RAW)
+    with open_image(path, tsk) as image:
+        return index_filesystems(w, image, tsk, commit_batch)
+
+
+def index_filesystems(w, img, tsk, commit_batch):
     try:
         volume = tsk.Volume_Info(img)
         offsets = [part.start * volume.info.block_size for part in volume

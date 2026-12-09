@@ -194,14 +194,14 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
         store.require(p)
         name = (file.filename or "").replace(chr(92), "/").split("/")[-1]
         ext = Path(name).suffix.lower()
-        if ext in {".img", ".dd"}:
+        if ext in {".img", ".dd", ".e01"}:
             kind = "disk"
         elif ext in {".dmp", ".mdmp"}:
             kind = "mem"
         elif ext in {".evtx", ".xml", ".jsonl", ".ndjson", ".csv"}:
             kind = "log"
         else:
-            raise HTTPException(422, "Выберите журнал EVTX, XML, JSONL, NDJSON, CSV или образ IMG/DD, либо MiniDump DMP/MDMP")
+            raise HTTPException(422, "Выберите журнал EVTX, XML, JSONL, NDJSON, CSV или образ IMG/DD/E01, либо MiniDump DMP/MDMP")
         sid = uid()
         folder = store.folder(p) / "imports" / sid
         folder.mkdir(parents=True)
