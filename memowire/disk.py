@@ -17,16 +17,7 @@ def read_file(entry, size):
     return digest.hexdigest()
 
 
-@contextmanager
-def open_image(path, tsk):
-    if path.suffix.lower() != ".e01":
-        image = tsk.Img_Info(str(path), type=tsk.TSK_IMG_TYPE_RAW)
-        try:
-            yield image
-        finally:
-            image.close()
-        return
-
+def open_ewf(path):
     import pyewf
 
     # A classic EWF segment ends in a 76-byte section descriptor.
@@ -42,15 +33,54 @@ def open_image(path, tsk):
 
     handle = pyewf.handle()
     handle.open([str(path)])
+    return handle
+
+
+def open_vhd(path):
+    import pyvhdi
+
+    with path.open("rb") as stream:
+        length = stream.seek(0, 2)
+        if length < 512:
+            raise ValueError("Образ VHD слишком короткий")
+        stream.seek(-512, 2)
+        footer = stream.read(512)
+    checksum = int.from_bytes(footer[64:68], "big")
+    if footer[:8] != b"conectix" or checksum != (~(sum(footer[:64]) + sum(footer[68:])) & 0xffffffff):
+        raise ValueError("Повреждена завершающая запись VHD")
+    handle = pyvhdi.open(str(path))
     try:
-        class EwfImage(tsk.Img_Info):
+        if handle.disk_type == pyvhdi.disk_types.DIFFERENTIAL:
+            raise ValueError("Для разностного VHD нужна объединённая копия диска")
+        if handle.disk_type == pyvhdi.disk_types.FIXED and length != handle.media_size + 512:
+            raise ValueError("Размер фиксированного VHD не соответствует заголовку")
+    except Exception:
+        handle.close()
+        raise
+    return handle
+
+
+@contextmanager
+def open_image(path, tsk):
+    suffix = path.suffix.lower()
+    if suffix not in {".e01", ".vhd"}:
+        image = tsk.Img_Info(str(path), type=tsk.TSK_IMG_TYPE_RAW)
+        try:
+            yield image
+        finally:
+            image.close()
+        return
+
+    handle = open_vhd(path) if suffix == ".vhd" else open_ewf(path)
+    try:
+        class ContainerImage(tsk.Img_Info):
             def read(self, offset, size):
                 return handle.read_buffer_at_offset(size, offset)
 
             def get_size(self):
                 return handle.get_media_size()
 
-        image = EwfImage(url="", type=tsk.TSK_IMG_TYPE_EXTERNAL)
+        image = ContainerImage(url="", type=tsk.TSK_IMG_TYPE_EXTERNAL)
         try:
             yield image
         finally:
