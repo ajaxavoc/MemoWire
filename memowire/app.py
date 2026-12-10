@@ -233,11 +233,12 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
                 raise HTTPException(409, "Разбор образа не завершён")
             rows = db.execute(
                 """SELECT id, json_extract(data,'$.path') AS path, json_extract(data,'$.type') AS type,
-                          json_extract(data,'$.size') AS size, json_extract(data,'$.sha') AS sha256
+                          json_extract(data,'$.size') AS size, json_extract(data,'$.sha') AS sha256,
+                          json_extract(data,'$.times') AS times
                    FROM objects WHERE source=? AND t='file' ORDER BY dir, name, id LIMIT ? OFFSET ?""",
                 (sid, limit + 1, offset),
             ).fetchall()
-            return {"items": [dict(row) for row in rows[:limit]],
+            return {"items": [dict(row, times=json.loads(row["times"] or "[]")) for row in rows[:limit]],
                     "next_offset": offset + limit if len(rows) > limit else None}
 
     @r.get("/projects/{p}/sources/{sid}/modules")

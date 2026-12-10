@@ -1,8 +1,38 @@
 """Index allocated entries in a read-only disk image."""
 import hashlib
+import struct
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import PureWindowsPath
 from .ingest import slug
+
+
+def ntfs_times(entry, tsk):
+    epoch = datetime(1601, 1, 1, tzinfo=timezone.utc)
+    times = []
+    for attr in entry:
+        kind = attr.info.type
+        if kind == tsk.TSK_FS_ATTR_TYPE_NTFS_SI:
+            source, start = "$STANDARD_INFORMATION", 0
+        elif kind == tsk.TSK_FS_ATTR_TYPE_NTFS_FNAME:
+            source, start = "$FILE_NAME", 8
+        else:
+            continue
+        raw = entry.read_random(0, start + 32, kind, attr.info.id)
+        ticks = struct.unpack_from("<4Q", raw, start)
+        values = {}
+        for key, tick in zip(("created", "modified", "metadata_changed", "accessed"), ticks):
+            if not tick:
+                continue
+            seconds, fraction = divmod(tick, 10_000_000)
+            try:
+                dt = epoch + timedelta(seconds=seconds)
+            except OverflowError:
+                continue
+            values[key] = f"{dt:%Y-%m-%dT%H:%M:%S}.{fraction:07d}Z"
+        if values:
+            times.append(dict(attribute=source, attribute_id=attr.info.id, **values))
+    return times
 
 
 def read_file(entry, size):
@@ -146,6 +176,7 @@ def index_filesystems(w, img, tsk, commit_batch):
                 data = dict(
                     name=name, path=full, type="directory" if isdir else "file",
                     size=m.size, sha=sha,
+                    times=ntfs_times(entry, tsk) if fs.info.ftype == tsk.TSK_FS_TYPE_NTFS else [],
                 )
                 w.put(
                     "file:" + slug(PureWindowsPath(name).stem),

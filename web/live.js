@@ -66,7 +66,7 @@ async function showObjects(source, offset) {
   const endpoint = memory ? "/modules?" : "/files?";
   const page = await api(path + endpoint + new URLSearchParams({ offset, limit: pageSize }));
   const columns = memory ? ["Модуль", "Базовый адрес", "Размер, байт"] :
-    ["Путь", "Тип", "Размер, байт", "SHA-256 файла", "События Sysmon"];
+    ["Путь", "Тип", "Размер, байт", "SHA-256 файла", "События Sysmon", "Время NTFS (UTC)"];
   byId("object-columns").replaceChildren(...columns.map(label => {
     const th = document.createElement("th");
     th.textContent = label;
@@ -85,6 +85,32 @@ async function showObjects(source, offset) {
       button.textContent = "Найти запуски по SHA-256";
       button.onclick = () => perform(() => showEvents(source, 0, "", file));
       actions.append(button);
+    }
+    const times = row.insertCell();
+    if (file.times.length) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      summary.textContent = "Метки времени";
+      details.append(summary);
+      const labels = { created: "Создание", modified: "Изменение содержимого",
+        metadata_changed: "Изменение записи", accessed: "Доступ" };
+      for (const group of file.times) {
+        const title = document.createElement("strong");
+        title.textContent = group.attribute + " №" + group.attribute_id;
+        const list = document.createElement("dl");
+        for (const [key, label] of Object.entries(labels)) {
+          if (!group[key]) continue;
+          const term = document.createElement("dt");
+          term.textContent = label;
+          const value = document.createElement("dd");
+          value.textContent = group[key];
+          list.append(term, value);
+        }
+        details.append(title, list);
+      }
+      times.append(details);
+    } else {
+      times.textContent = "—";
     }
     return row;
   }));
