@@ -5,12 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MemoWire — Проекты</title>
   <link rel="stylesheet" href="/assets/projects.css">
+  <link rel="stylesheet" href="/assets/workspace.css">
+  <script defer src="/assets/disk-browser.js"></script>
   <script defer src="/assets/live.js"></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="fld" viewBox="0 0 120 112"><mask id="fm" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="112"><rect width="120" height="112" fill="#fff"/><rect x="17" y="31" width="86" height="4.5" rx="2.2" fill="#000"/></mask><path mask="url(#fm)" fill="currentColor" stroke="none" d="M14 12H38Q44 12 48 16L52 20Q54.5 22 58 22H102Q110 22 110 30V96Q110 104 102 104H18Q10 104 10 96V20Q10 12 14 12Z"/></symbol></svg>
-  <header>MemoWire</header>
-  <main>
+<div id="splash"><div class="orb"><i class="og"></i><i class="ed"></i><i class="ig"></i><i class="rg"></i><i class="hg"></i><img src="/assets/logo.png" alt="Логотип MemoWire"></div><div style="text-align:center"><div class="bm">MEMOWIRE</div><p id="sl" style="margin-top:12px">Подготовка рабочего пространства…</p></div>
+<button class="btn" id="retry" hidden>Повторить</button></div>
+<div id="app"><nav class="rail" aria-label="Рабочее пространство"><img class="lg" alt="MemoWire" src="/assets/logo.png"><button id="home" aria-label="Проекты"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg></button><button id="overview" aria-label="Обзор дела"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg></button><button id="search-disk" aria-label="Поиск в образе"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button></nav><aside class="pn"><div class="ph"><span class="bm">MEMOWIRE</span><div class="cs"><b id="case-name">Проекты</b><span id="case-count"></span></div></div><nav class="sc"><div class="gl">Разделы</div><button id="side-home" class="it"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Обзор расследования</button><div id="sections"></div><div class="gl">Источники</div><div id="case-sources"></div></nav></aside><div class="mn"><div class="tb"><button id="toggle-pane" class="nv" aria-label="Панель дела">☰</button><button id="up" class="nv" hidden aria-label="Назад"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><button id="disk-forward" class="nv" hidden aria-label="Вперёд">→</button><nav class="bc" id="crumbs">Проекты</nav><span class="sp1"></span><label id="search-wrap" class="srch" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="query" placeholder="Поиск по имени и пути"><span class="kb">Ctrl F</span></label></div><main class="ct">
     <section id="catalog">
       <h1>Проекты</h1>
       <form id="create">
@@ -45,8 +48,8 @@
       </section>
       <button type="button" id="timeline" hidden>Открыть хронологию</button>
       <section id="disk-files" hidden aria-labelledby="disk-title">
-        <h2 id="disk-title" tabindex="-1"></h2>
-        <div class="table-wrap"><table>
+        <div class="hd"><h1 id="disk-title" tabindex="-1"></h1><button class="btn pr" id="add-image">Добавить образ</button></div><div class="fw" id="folders"></div>
+        <div class="tw"><table>
           <thead><tr id="object-columns"></tr></thead>
           <tbody id="file-rows"></tbody>
         </table></div>
@@ -61,7 +64,7 @@
         </form>
         <a id="export-timeline" hidden download>Скачать хронологию (JSONL)</a>
         <p id="event-count" role="status"></p>
-        <div class="table-wrap"><table>
+        <div class="tw"><table>
           <thead><tr><th>Время (UTC)</th><th>Event ID</th><th>Хост</th><th>Поставщик</th><th id="event-source-heading" hidden>Источник</th><th>Запись</th></tr></thead>
           <tbody id="event-rows"></tbody>
         </table></div>
@@ -86,7 +89,7 @@
       </section>
     </section>
     <p role="alert" id="error"></p>
-  </main>
+  </main></div><aside id="mt" class="mt" hidden><div id="rz"></div><div class="mh">Метаданные<button id="close-meta" class="nv" aria-label="Закрыть"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="mb" id="mb"></div><div class="ma" id="ma"></div></aside></div>
   <template id="card">
     <button class="pc">
       <svg viewBox="0 0 120 112" aria-hidden="true"><use href="#fld"></use></svg>

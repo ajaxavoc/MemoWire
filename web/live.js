@@ -14,6 +14,33 @@ let refreshTimer;
 let viewVersion = 0;
 
 function renderSources(project) {
+  byId("case-name").textContent = project.name;
+  byId("case-count").textContent = "Источников: " + project.sources.length;
+  const groups = [["mem","Дампы памяти","import-memory"],["log","Журналы событий","import-log"],["disk","Образы дисков","import-disk"]];
+  const sections = groups.map(([type, label, formId]) => {
+    const sources = project.sources.filter(source => source.type === type);
+    const button = control(label, "it", () => perform(async () => {
+      const source = sources.find(source => source.status === "done");
+      if (source) return selectSource(source);
+      leaveDisk();
+      byId(formId).elements.file.focus();
+    }));
+    button.append(element("em", "", String(sources.length)));
+    return button;
+  });
+  if (project.sources.some(source => source.type === "log" && source.status === "done")) {
+    sections.push(control("Хронология", "it", () => perform(async () => {
+      leaveDisk();
+      await showEvents(null, 0, "");
+    })));
+  }
+  if (!byId("findings").hidden) sections.push(control("Находки и отчёт", "it", () => {
+    leaveDisk();
+    byId("findings").scrollIntoView();
+  }));
+  byId("sections").replaceChildren(...sections);
+  byId("case-sources").replaceChildren(...project.sources.map(source =>
+    control(source.name, "it", () => perform(() => selectSource(source)))));
   byId("sources").replaceChildren(...project.sources.map(source => {
     const row = document.createElement("li");
     const title = document.createElement("strong");
@@ -44,7 +71,7 @@ function renderSources(project) {
       const browse = document.createElement("button");
       const captions = { disk: "Открыть файлы", mem: "Открыть модули", log: "Открыть события" };
       browse.textContent = captions[source.type];
-      browse.onclick = () => perform(() => source.type === "log" ? showEvents(source, 0, "") : showObjects(source, 0));
+      browse.onclick = () => perform(() => selectSource(source));
       row.append(browse);
     }
     return row;
@@ -270,6 +297,7 @@ async function openProject(id) {
   byId("import-disk").reset();
   byId("import-memory").reset();
   activeProject = id;
+  leaveDisk();
   byId("findings-report").href = "/api/v1/projects" + path + "/findings/report.docx";
   viewVersion++;
   importForm.reset();
@@ -284,6 +312,11 @@ async function openProject(id) {
 async function catalog() {
   const projects = await api("");
   activeProject = null;
+  leaveDisk();
+  byId("case-name").textContent = "Проекты";
+  byId("case-count").textContent = "";
+  byId("case-sources").replaceChildren();
+  byId("sections").replaceChildren();
   viewVersion++;
   clearTimeout(refreshTimer);
   const cards = projects.map(project => {
@@ -355,4 +388,49 @@ byId("import-memory").onsubmit = uploadSource;
 byId("timeline").onclick = () => perform(() => showEvents(null, 0, ""));
 nameInput.oninput = () => nameInput.setCustomValidity("");
 byId("back").onclick = () => perform(catalog);
-perform(catalog);
+byId("home").onclick = () => perform(catalog);
+function overview() {
+  perform(() => activeProject ? openProject(activeProject) : catalog());
+}
+byId("side-home").onclick = byId("overview").onclick = overview;
+byId("close-meta").onclick = () => { byId("mt").hidden = true; };
+byId("toggle-pane").onclick = () => byId("app").classList.toggle("nopn");
+if (innerWidth <= 640) byId("app").classList.add("nopn");
+byId("query").oninput = event => {
+  const {source, directory} = diskView;
+  if (source) browseDisk(source,directory,0,event.target.value).catch(error => {
+    byId("error").textContent = error.message;
+  });
+};
+byId("search-disk").onclick = () => byId("query").focus();
+document.addEventListener("keydown", event => {
+  if (diskView.source && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+    event.preventDefault();
+    byId("query").focus();
+  }
+});
+byId("add-image").onclick = () => byId("import-disk").elements.file.click();
+byId("import-disk").elements.file.onchange = event => {
+  if (diskView.source && event.target.files.length) {
+    leaveDisk();
+    byId("import-disk").requestSubmit();
+  }
+};
+async function boot() {
+  byId("retry").hidden = true;
+  try {
+    await catalog();
+    byId("splash").hidden = true;
+  } catch (error) {
+    byId("sl").textContent = error.message;
+    byId("retry").hidden = false;
+  }
+}
+byId("retry").onclick = boot;
+boot();
+const grip = byId("rz");
+grip.onpointerdown = event => grip.setPointerCapture(event.pointerId);
+grip.onpointermove = event => {
+  if (!grip.hasPointerCapture(event.pointerId)) return;
+  byId("mt").style.width = Math.min(innerWidth * 0.55, Math.max(230, innerWidth - event.clientX - 10)) + "px";
+};
