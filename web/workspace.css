@@ -70,3 +70,18 @@ td{height:52px;padding:0 12px;border-bottom:1px solid var(--line);color:var(--te
 .finding-actions { display: flex; flex-direction: column; gap: 6px; }
 .finding-info .ta { width: 100%; min-height: 54px; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; resize: vertical; }
 #find-empty { max-width: 520px; margin: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-1); color: var(--text-3); font-size: 12px; }
+#project:not(.compare-active) > #comparison,
+#project.compare-active > :not(#comparison) { display:none; }
+#app:has(.compare-active) .compare-nav { background:var(--primary-soft); color:var(--primary-hi); }
+#comparison .two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-bottom:12px; }
+.compare-pane, #compare-detail { border:1px solid var(--line); background:var(--surface-1); color:var(--text); border-radius:14px; padding:14px 16px; }
+.compare-pane select { width:100%; height:34px; margin-bottom:8px; background:var(--surface-2); border:1px solid var(--line-2); border-radius:10px; color:var(--text); padding:0 10px; font:inherit; }
+.compare-picker,.compare-pages { display:flex; gap:6px; align-items:baseline; }
+.compare-picker select { min-width:0; }
+.compare-pages:empty { display:none; }
+.compare-pane .f + button { margin-top:12px; }
+#compare-score { color:var(--text-3); font-size:12px; margin:4px 0 8px; }
+#compare-rows td { height:44px; white-space:normal; overflow-wrap:anywhere; }
+#compare-detail { max-width:min(800px,90vw); max-height:80vh; }
+#compare-detail pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+@media(max-width:640px) { #comparison .two { grid-template-columns:1fr; } }

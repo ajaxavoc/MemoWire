@@ -352,6 +352,51 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
                 raise HTTPException(409, "Разбор источника не завершён")
             return event_page(db, sid, eid, limit, offset)
 
+    def comparison_kind(db, sid):
+        row = db.execute("SELECT type,status FROM sources WHERE id=?", (sid,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Источник не найден")
+        if row["status"] != "done":
+            raise HTTPException(409, "Разбор источника не завершён")
+        return {"log": "evt", "mem": "module", "disk": "file"}[row["type"]]
+
+    @r.get("/projects/{p}/sources/{sid}/compare")
+    def comparison_records(p: str, sid: str, offset: int = Query(0, ge=0),
+                           limit: int = Query(50, ge=1, le=200)):
+        with store.case(p) as db:
+            kind = comparison_kind(db, sid)
+            rows = db.execute(
+                """SELECT id,name,time,host,json_extract(data,'$.path') AS path,
+                          json_extract(data,'$.eid') AS eid,json_extract(data,'$.fields') AS fields,
+                          json_extract(data,'$.times') AS times
+                   FROM objects WHERE source=? AND t=? ORDER BY id LIMIT ? OFFSET ?""",
+                (sid, kind, limit + 1, offset),
+            ).fetchall()
+            items = []
+            for row in rows[:limit]:
+                fields = dict(json.loads(row["fields"] or "[]"))
+                path = row["path"] or fields.get("Image") or fields.get("TargetFilename")
+                stamp = row["time"]
+                time_label = "Время события"
+                if kind == "file":
+                    stamp = next((g["modified"] for g in json.loads(row["times"] or "[]")
+                                  if g.get("attribute") == "$STANDARD_INFORMATION" and g.get("modified")), None)
+                    time_label = "Изменение содержимого NTFS"
+                label = f"Event ID {row['eid']}" if row["eid"] is not None else row["name"]
+                items.append(dict(id=row["id"], label=label, path=path if isinstance(path, str) else None, time=stamp,
+                                  time_label=time_label, host=row["host"]))
+            return {"items": items, "next_offset": offset + limit if len(rows) > limit else None}
+
+    @r.get("/projects/{p}/sources/{sid}/compare/{oid}")
+    def comparison_detail(p: str, sid: str, oid: str):
+        with store.case(p) as db:
+            kind = comparison_kind(db, sid)
+            row = db.execute("SELECT data,raw FROM objects WHERE source=? AND t=? AND id=?",
+                             (sid, kind, oid)).fetchone()
+            if not row:
+                raise HTTPException(404, "Запись не найдена")
+            return {"data": json.loads(row["data"]), "raw": row["raw"]}
+
     def saved_findings(db, *, include_evidence=False):
         evidence = ", o.raw, s.sha256" if include_evidence else ""
         return db.execute(

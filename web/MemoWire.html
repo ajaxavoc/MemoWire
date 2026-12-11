@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/assets/projects.css">
   <link rel="stylesheet" href="/assets/workspace.css">
   <script defer src="/assets/disk-browser.js"></script>
+  <script defer src="/assets/compare.js"></script>
   <script defer src="/assets/live.js"></script>
 </head>
 <body>
@@ -41,6 +42,13 @@
       <p id="import-status" role="status"></p>
       <p id="empty">В проекте пока нет источников.</p>
       <ul id="sources"></ul>
+      <section id="comparison" aria-labelledby="compare-title">
+        <div class="hd"><h1 id="compare-title" tabindex="-1">Сравнение<span class="sub">Выберите источники независимо в каждой панели · показано, по каким полям предложена связь</span></h1></div>
+        <div class="two" id="compare-panes"></div>
+        <p id="compare-score" role="status"></p>
+        <div class="tw"><table><thead><tr><th>Поле</th><th>Запись слева</th><th>Запись справа</th><th>Результат</th></tr></thead><tbody id="compare-rows"></tbody></table></div>
+        <dialog id="compare-detail"><h2></h2><pre></pre><form method="dialog"><button class="btn">Закрыть</button></form></dialog>
+      </section>
       <section id="findings">
         <div class="hd"><h1 tabindex="-1" id="find-title">Находки и отчёт<span class="sub" id="find-count"></span></h1>
           <button class="btn pr" id="find-export">Экспортировать выбранные (.md)</button></div>

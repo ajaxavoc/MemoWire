@@ -34,6 +34,7 @@ function renderSources(project) {
       await showEvents(null, 0, "");
     })));
   }
+  sections.push(control("Сравнение", "it compare-nav", () => perform(() => openComparison(project))));
   sections.push(control("Находки и отчёт", "it find-nav", () => perform(openFindings)));
   byId("sections").replaceChildren(...sections);
   byId("case-sources").replaceChildren(...project.sources.map(source =>
