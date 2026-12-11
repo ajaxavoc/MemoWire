@@ -399,6 +399,15 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             bump(db)
             return dict(db.execute("SELECT * FROM findings WHERE object_id=?", (body.object_id,)).fetchone())
 
+    @r.patch("/projects/{p}/findings/{fid}")
+    def update_finding_note(p: str, fid: str, body: models.FindingNote):
+        with store.case(p) as db:
+            changed = db.execute("UPDATE findings SET note=? WHERE id=?", (body.note, fid))
+            if not changed.rowcount:
+                raise HTTPException(404, "Находка не найдена")
+            bump(db)
+            return {"note": body.note}
+
     @r.delete("/projects/{p}/findings/{fid}")
     def remove_finding(p: str, fid: str):
         with store.case(p) as db:

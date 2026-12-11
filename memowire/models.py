@@ -28,7 +28,11 @@ class Source(Model):
     host: str | None = None
 
 
-class Finding(Model):
+class FindingNote(Model):
+    note: str = Field(max_length=16000)
+
+
+class Finding(FindingNote):
     object_id: str
     note: str = Field(default="", max_length=16000)
 

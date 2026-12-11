@@ -34,10 +34,7 @@ function renderSources(project) {
       await showEvents(null, 0, "");
     })));
   }
-  if (!byId("findings").hidden) sections.push(control("Находки и отчёт", "it", () => {
-    leaveDisk();
-    byId("findings").scrollIntoView();
-  }));
+  sections.push(control("Находки и отчёт", "it find-nav", () => perform(openFindings)));
   byId("sections").replaceChildren(...sections);
   byId("case-sources").replaceChildren(...project.sources.map(source =>
     control(source.name, "it", () => perform(() => selectSource(source)))));
@@ -201,25 +198,100 @@ async function showEvents(source, offset, eid, file = null) {
   byId("events-title").focus();
 }
 
+async function openFindings() {
+  await pendingNotes;
+  const items = await api("/" + encodeURIComponent(activeProject) + "/findings");
+  leaveDisk();
+  byId("project").classList.add("find-active");
+  byId("crumbs").textContent = byId("case-name").textContent + " › Находки и отчёт";
+  renderFindings(items);
+  byId("find-title").focus();
+}
+
+let pendingNotes = Promise.resolve();
+
 function renderFindings(items) {
-  byId("findings").hidden = items.length === 0;
+  const projectPath = "/" + encodeURIComponent(activeProject);
+  const storageKey = "memowire.findings.excluded." + activeProject;
+  const excluded = new Set(JSON.parse(localStorage.getItem(storageKey) || "[]"));
+  const empty = items.length === 0;
+  byId("find-count").textContent = "Сохранено: " + items.length + " · в отчёт попадут отмеченные";
+  byId("find-empty").hidden = !empty;
+  byId("finding-list").hidden = byId("find-export").hidden = byId("findings-report").hidden = empty;
+  const fullReport = byId("findings-report");
+  fullReport.onclick = async event => {
+    event.preventDefault();
+    const href = fullReport.href;
+    await pendingNotes;
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = "";
+    link.click();
+  };
+  const exportButton = byId("find-export");
+  const selected = () => items.filter(item => !excluded.has(item.id));
+  exportButton.disabled = !selected().length;
+  exportButton.onclick = () => perform(async () => {
+    await pendingNotes;
+    const lines = ["# Отчёт MemoWire", "", "    " + byId("case-name").textContent.replaceAll("\n", "\n    "), ""];
+    for (const item of selected()) {
+      lines.push("## Event ID " + item.eid, "");
+      // Indented evidence remains literal Markdown, including analyst-entered text.
+      for (const value of [eventTitle(item), item.note]) {
+        for (const line of (value || "—").split(/\r?\n/)) lines.push("    " + line);
+        lines.push("");
+      }
+    }
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([lines.join("\n")], {type:"text/markdown;charset=utf-8"}));
+    link.download = "memowire-report.md";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
   byId("finding-list").replaceChildren(...items.map(item => {
-    const row = document.createElement("li");
-    const open = document.createElement("button");
-    open.textContent = eventTitle(item);
-    open.onclick = () => perform(() => openRecord({ ...item, id: item.object_id }));
-    const note = document.createElement("p");
-    note.textContent = item.note;
-    const remove = document.createElement("button");
-    remove.textContent = "Удалить находку";
-    remove.onclick = () => perform(async () => {
+    const row = element("div", "finding-row", "");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = !excluded.has(item.id);
+    box.setAttribute("aria-label", "Включить в отчёт · " + eventTitle(item));
+    box.onchange = () => {
+      if (box.checked) excluded.delete(item.id);
+      else excluded.add(item.id);
+      localStorage.setItem(storageKey, JSON.stringify([...excluded]));
+      exportButton.disabled = !selected().length;
+    };
+    const info = element("div", "finding-info", "");
+    const note = element("textarea", "ta", "");
+    note.maxLength = 16000;
+    note.placeholder = "Комментарий аналитика…";
+    note.setAttribute("aria-label", "Комментарий аналитика");
+    note.value = item.note;
+    note.onchange = () => {
+      const value = note.value;
+      pendingNotes = pendingNotes.then(async () => {
+        const saved = await api(projectPath + "/findings/" + encodeURIComponent(item.id), {
+          method:"PATCH", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({note:value})
+        });
+        item.note = saved.note;
+      }).catch(error => {
+        byId("error").textContent = "Комментарий не сохранён. " + error.message;
+        note.value = item.note;
+      });
+    };
+    info.append(element("b", "", "Event ID " + (item.eid ?? "—")), element("div", "mo", eventTitle(item)), note);
+    const actions = element("div", "finding-actions", "");
+    actions.append(control("К источнику", "btn", () => perform(async () => {
+      await pendingNotes;
+      leaveDisk();
+      await openRecord({...item, id:item.object_id});
+    })), control("Удалить", "btn", () => perform(async () => {
       if (!window.confirm("Удалить находку и её заметку?")) return;
-      const path = "/" + encodeURIComponent(activeProject) + "/findings";
-      await api(path + "/" + encodeURIComponent(item.id), { method: "DELETE" });
-      byId("record-detail").hidden = true;
-      renderFindings(await api(path));
-    });
-    row.append(open, note, remove);
+      await pendingNotes;
+      await api(projectPath + "/findings/" + encodeURIComponent(item.id), {method:"DELETE"});
+      await openFindings();
+    })));
+    row.append(box, info, actions);
     return row;
   }));
 }
@@ -246,7 +318,6 @@ async function openRecord(record) {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ object_id: record.id, note: form.elements.note.value })
       });
-      renderFindings(await api(projectPath + "/findings"));
       byId("finding-status").textContent = "Находка сохранена.";
     });
   };
@@ -290,7 +361,6 @@ async function refreshSources(id, version) {
 async function openProject(id) {
   const path = "/" + encodeURIComponent(id);
   const project = await api(path + "/open", { method: "POST" });
-  renderFindings(await api(path + "/findings"));
   byId("record-detail").hidden = true;
   byId("events").hidden = true;
   byId("disk-files").hidden = true;

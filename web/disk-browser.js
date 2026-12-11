@@ -15,7 +15,7 @@ function leaveDisk() {
   diskView.source = null;
   diskView.history = [];
   diskView.position = -1;
-  byId("project").classList.remove("disk-active");
+  byId("project").classList.remove("disk-active", "find-active");
   for (const id of ["mt", "search-wrap", "up", "disk-forward", "disk-files"]) byId(id).hidden = true;
   byId("crumbs").textContent = activeProject ? byId("case-name").textContent : "Проекты";
 }
@@ -57,6 +57,7 @@ function fileDetails(file, row, source) {
   byId("mt").hidden = false;
 }
 async function browseDisk(source, directory, offset = 0, query = "", historyIndex = null) {
+  byId("project").classList.remove("find-active");
   const revision = ++diskView.revision;
   const params = new URLSearchParams({offset, limit: pageSize, search: query});
   if (!query) params.set("directory", directory);

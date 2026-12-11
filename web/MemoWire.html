@@ -41,10 +41,12 @@
       <p id="import-status" role="status"></p>
       <p id="empty">В проекте пока нет источников.</p>
       <ul id="sources"></ul>
-      <section id="findings" hidden>
-        <h2>Находки проекта</h2>
-        <a id="findings-report" download>Скачать отчёт по находкам (DOCX)</a>
-        <ul id="finding-list"></ul>
+      <section id="findings">
+        <div class="hd"><h1 tabindex="-1" id="find-title">Находки и отчёт<span class="sub" id="find-count"></span></h1>
+          <button class="btn pr" id="find-export">Экспортировать выбранные (.md)</button></div>
+        <div class="tw" id="finding-list"></div>
+        <p id="find-empty">Пока пусто. Откройте запись журнала и нажмите «Сохранить находку».</p>
+        <a id="findings-report" download>Скачать все находки (.docx)</a>
       </section>
       <button type="button" id="timeline" hidden>Открыть хронологию</button>
       <section id="disk-files" hidden aria-labelledby="disk-title">
