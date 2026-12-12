@@ -11,6 +11,7 @@ from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from .memo import chat_router
 from .jobs import Jobs
 from . import contracts, models
 from .store import Store, connection, migrate, now, uid, bump, custody, encode
@@ -513,5 +514,6 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
             event = json.loads(row["data"])
             return {"raw": row["raw"], "note": row["note"], "process_starts": process_starts(db, event)}
 
+    r.include_router(chat_router(store))
     app.include_router(r)
     return app

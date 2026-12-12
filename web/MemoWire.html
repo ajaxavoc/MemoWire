@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/workspace.css">
   <script defer src="/assets/disk-browser.js"></script>
   <script defer src="/assets/compare.js"></script>
+  <script defer src="/assets/memo.js"></script>
   <script defer src="/assets/live.js"></script>
 </head>
 <body>
@@ -42,6 +43,20 @@
       <p id="import-status" role="status"></p>
       <p id="empty">В проекте пока нет источников.</p>
       <ul id="sources"></ul>
+      <section id="memo" aria-label="Memo Assistant">
+        <div class="chw"><aside class="chl">
+          <button class="btn pr" id="new-chat">＋ Новый чат</button>
+          <small>ДИАЛОГИ · сохраняются</small><div id="chat-list"></div>
+        </aside><div class="cvw">
+          <div class="memo-header"><span class="aio" aria-hidden="true"><b></b><b></b></span>
+            <div><b>Memo Assistant</b><div class="sm">Выберите источник под полем ввода. Ссылки в ответах открывают исходные записи.</div></div></div>
+          <div class="ab" id="chat-history" role="log"></div>
+          <div class="chips"><button class="chip" id="memo-status">Статус разбора</button></div>
+          <form class="comp" id="memo-compose"><input name="question" aria-label="Вопрос Memo" placeholder="Спросите о расследовании…" maxlength="4000" required autocomplete="off">
+            <div class="cx"><select name="source" aria-label="Контекст Memo"></select><span class="sp1"></span><button class="send" aria-label="Отправить">↑</button></div>
+          </form>
+        </div></div>
+      </section>
       <section id="comparison" aria-labelledby="compare-title">
         <div class="hd"><h1 id="compare-title" tabindex="-1">Сравнение<span class="sub">Выберите источники независимо в каждой панели · показано, по каким полям предложена связь</span></h1></div>
         <div class="two" id="compare-panes"></div>
