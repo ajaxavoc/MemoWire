@@ -211,6 +211,19 @@ async function openFindings() {
 
 let pendingNotes = Promise.resolve();
 
+function findingTitle(item) {
+  return item.second ? "Связь записей" : "Event ID " + (item.eid ?? "—");
+}
+
+function findingSource(item) {
+  return item.t === "evt" ? eventTitle(item) :
+    [item.source_name, item.name, item.object_id].join(" · ");
+}
+
+function findingSources(item) {
+  return item.second ? findingSource(item) + " ↔ " + findingSource(item.second) : findingSource(item);
+}
+
 function renderFindings(items) {
   const projectPath = "/" + encodeURIComponent(activeProject);
   const storageKey = "memowire.findings.excluded." + activeProject;
@@ -236,9 +249,9 @@ function renderFindings(items) {
     await pendingNotes;
     const lines = ["# Отчёт MemoWire", "", "    " + byId("case-name").textContent.replaceAll("\n", "\n    "), ""];
     for (const item of selected()) {
-      lines.push("## Event ID " + item.eid, "");
+      lines.push("## " + findingTitle(item), "");
       // Indented evidence remains literal Markdown, including analyst-entered text.
-      for (const value of [eventTitle(item), item.note]) {
+      for (const value of [findingSources(item), item.note]) {
         for (const line of (value || "—").split(/\r?\n/)) lines.push("    " + line);
         lines.push("");
       }
@@ -254,7 +267,7 @@ function renderFindings(items) {
     const box = document.createElement("input");
     box.type = "checkbox";
     box.checked = !excluded.has(item.id);
-    box.setAttribute("aria-label", "Включить в отчёт · " + eventTitle(item));
+    box.setAttribute("aria-label", "Включить в отчёт · " + findingSources(item));
     box.onchange = () => {
       if (box.checked) excluded.delete(item.id);
       else excluded.add(item.id);
@@ -280,13 +293,21 @@ function renderFindings(items) {
         note.value = item.note;
       });
     };
-    info.append(element("b", "", "Event ID " + (item.eid ?? "—")), element("div", "mo", eventTitle(item)), note);
+    info.append(element("b", "", findingTitle(item)), element("div", "mo", findingSources(item)), note);
     const actions = element("div", "finding-actions", "");
-    actions.append(control("К источнику", "btn", () => perform(async () => {
-      await pendingNotes;
-      leaveDisk();
-      await openRecord({...item, id:item.object_id});
-    })), control("Удалить", "btn", () => perform(async () => {
+    const members = item.second ? [item, item.second] : [item];
+    members.forEach((member, index) => {
+      actions.append(control(index ? "Ко второй записи" : "К источнику", "btn", () => perform(async () => {
+        await pendingNotes;
+        if (item.second) {
+          await openComparisonRecord(activeProject, member.source_id, member.object_id, findingSource(member));
+        } else {
+          leaveDisk();
+          await openRecord({...item, id:item.object_id});
+        }
+      })));
+    });
+    actions.append(control("Удалить", "btn", () => perform(async () => {
       if (!window.confirm("Удалить находку и её заметку?")) return;
       await pendingNotes;
       await api(projectPath + "/findings/" + encodeURIComponent(item.id), {method:"DELETE"});

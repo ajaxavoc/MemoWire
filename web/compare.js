@@ -11,6 +11,16 @@ function compareTicks(time) {
   return BigInt(millis) * 10000n + BigInt((parts[2] || "").padEnd(7, "0"));
 }
 
+async function openComparisonRecord(projectId, sourceId, objectId, label) {
+  const path = "/" + encodeURIComponent(projectId) + "/sources/" + encodeURIComponent(sourceId);
+  const entry = await api(path + "/compare/" + encodeURIComponent(objectId));
+  const dialog = byId("compare-detail");
+  dialog.querySelector("h2").textContent = label;
+  dialog.querySelector("pre").textContent = entry.data.t === "evt" ? entry.raw :
+    JSON.stringify({metadata:entry.data, origin:JSON.parse(entry.raw)}, null, 2);
+  dialog.showModal();
+}
+
 async function openComparison(project) {
   leaveDisk();
   byId("project").classList.add("compare-active");
@@ -22,6 +32,18 @@ async function openComparison(project) {
   const formatTime = value => value ? compareTime.format(new Date(value)) : null;
   const basename = path => path?.split(/[\\/]/).pop();
   const equalText = (a, b) => a && b ? a.toLowerCase() === b.toLowerCase() : null;
+
+  const save = byId("save-pair");
+  save.onclick = () => perform(async () => {
+    const [left, right] = selected;
+    await api("/" + encodeURIComponent(project.id) + "/findings/pair", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({left_id:left.id, right_id:right.id})
+    });
+    if (selected[0] === left && selected[1] === right) {
+      byId("pair-status").textContent = "Связь сохранена.";
+    }
+  });
 
   function compare() {
     const [a, b] = selected;
@@ -36,6 +58,8 @@ async function openComparison(project) {
     ];
     const comparable = fields.filter(field => typeof field[3] === "boolean");
     const same = a && b && a.id === b.id;
+    save.disabled = !a || !b || same;
+    byId("pair-status").textContent = "";
     byId("compare-score").textContent = same ? "Выбрана одна и та же запись" :
       "Совпадений: " + comparable.filter(field => field[3]).length + " · сопоставимых полей: " + comparable.length + " из 3";
     byId("compare-rows").replaceChildren(...fields.map(([label,left,right,match], index) => {
@@ -113,14 +137,8 @@ async function openComparison(project) {
           field.append(caption, element("div","",value || "—"));
           detail.append(field);
         }
-        detail.append(control("Открыть запись", "btn", () => perform(async () => {
-          const entry = await api(endpoint(sid) + "/" + encodeURIComponent(r.id));
-          const dialog = byId("compare-detail");
-          dialog.querySelector("h2").textContent = r.label;
-          dialog.querySelector("pre").textContent = entry.data.t === "evt" ? entry.raw :
-            JSON.stringify({metadata:entry.data, origin:JSON.parse(entry.raw)}, null, 2);
-          dialog.showModal();
-        })));
+        detail.append(control("Открыть запись", "btn", () => perform(() =>
+          openComparisonRecord(project.id, sid, r.id, r.label))));
       }
       record.onchange = display;
       display();

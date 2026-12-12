@@ -41,7 +41,15 @@ def connection(path, create=False):
         db.close()
 
 
-SCHEMA = """
+FINDINGS_TABLE = """CREATE TABLE findings(
+    id TEXT PRIMARY KEY, object_id TEXT NOT NULL REFERENCES objects ON DELETE CASCADE,
+    note TEXT, created_at TEXT, second_id TEXT REFERENCES objects ON DELETE CASCADE,
+    CHECK(second_id IS NULL OR object_id != second_id))"""
+SINGLE_INDEX = "CREATE UNIQUE INDEX one_finding ON findings(object_id) WHERE second_id IS NULL"
+PAIR_INDEX = """CREATE UNIQUE INDEX one_pair ON findings(min(object_id,second_id),max(object_id,second_id))
+                WHERE second_id IS NOT NULL"""
+
+SCHEMA = f"""
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS meta(version INTEGER NOT NULL);
 INSERT INTO meta SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM meta);
@@ -56,24 +64,35 @@ CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(id UNINDEXED,body);
 CREATE TRIGGER IF NOT EXISTS od AFTER DELETE ON objects BEGIN DELETE FROM search WHERE rowid=old.rowid; END;
 CREATE TABLE IF NOT EXISTS edges(a TEXT REFERENCES objects ON DELETE CASCADE,b TEXT REFERENCES objects ON DELETE CASCADE,role TEXT, PRIMARY KEY(a,b,role));
 CREATE INDEX IF NOT EXISTS e_back ON edges(b);
-CREATE TABLE IF NOT EXISTS findings(id TEXT PRIMARY KEY,object_id TEXT NOT NULL UNIQUE REFERENCES objects ON DELETE CASCADE,note TEXT,created_at TEXT);
+{FINDINGS_TABLE};
+{SINGLE_INDEX};
+{PAIR_INDEX};
 CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY,title TEXT,draft TEXT,last_artifact TEXT,created_at TEXT);
 CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY,chat TEXT REFERENCES chats ON DELETE CASCADE,role TEXT,text TEXT,context TEXT,attachments TEXT,response TEXT,created_at TEXT);
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY,kind TEXT,title TEXT,text TEXT,action TEXT,read INTEGER DEFAULT 0,created_at TEXT);
 CREATE TABLE IF NOT EXISTS custody(id INTEGER PRIMARY KEY,time TEXT,action TEXT,detail TEXT);
 CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,type TEXT,data TEXT);
-PRAGMA user_version=2;
+PRAGMA user_version=3;
 """
 
 
 def migrate(db):
     version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version in (1, 2):
+        db.execute("BEGIN IMMEDIATE")
     if version == 1:
         cols = {r[1] for r in db.execute("PRAGMA table_info(notifications)")}
         if "created_at" not in cols:
             db.execute("ALTER TABLE notifications ADD COLUMN created_at TEXT")
-        db.execute("PRAGMA user_version=2")
-    elif version != 2:
+    if version in (1, 2):
+        db.execute("ALTER TABLE findings RENAME TO old_findings")
+        db.execute(FINDINGS_TABLE)
+        db.execute("INSERT INTO findings(id,object_id,note,created_at) SELECT id,object_id,note,created_at FROM old_findings")
+        db.execute("DROP TABLE old_findings")
+        db.execute(SINGLE_INDEX)
+        db.execute(PAIR_INDEX)
+        db.execute("PRAGMA user_version=3")
+    elif version != 3:
         raise RuntimeError(f"Unsupported case database version {version}")
 
 

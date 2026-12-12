@@ -47,7 +47,8 @@
         <div class="two" id="compare-panes"></div>
         <p id="compare-score" role="status"></p>
         <div class="tw"><table><thead><tr><th>Поле</th><th>Запись слева</th><th>Запись справа</th><th>Результат</th></tr></thead><tbody id="compare-rows"></tbody></table></div>
-        <dialog id="compare-detail"><h2></h2><pre></pre><form method="dialog"><button class="btn">Закрыть</button></form></dialog>
+        <button class="btn pr" id="save-pair" disabled>Сохранить связь в находки</button>
+        <span id="pair-status" role="status"></span>
       </section>
       <section id="findings">
         <div class="hd"><h1 tabindex="-1" id="find-title">Находки и отчёт<span class="sub" id="find-count"></span></h1>
@@ -106,5 +107,6 @@
       <b></b><small></small>
     </button>
   </template>
+<dialog id="compare-detail"><h2></h2><pre></pre><form method="dialog"><button class="btn">Закрыть</button></form></dialog>
 </body>
 </html>

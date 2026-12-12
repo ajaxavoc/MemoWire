@@ -85,3 +85,6 @@ td{height:52px;padding:0 12px;border-bottom:1px solid var(--line);color:var(--te
 #compare-detail { max-width:min(800px,90vw); max-height:80vh; }
 #compare-detail pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:640px) { #comparison .two { grid-template-columns:1fr; } }
+
+#save-pair { margin-top:12px; }
+#save-pair:disabled { opacity:.5; cursor:default; }

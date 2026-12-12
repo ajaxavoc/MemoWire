@@ -27,20 +27,27 @@ def build_findings_report(project, findings):
     doc.add_paragraph(f"Сохранено находок: {len(findings)}")
 
     for number, row in enumerate(findings, 1):
+        pair = row.get("second")
+        members = (row, pair) if pair else (row,)
         event_id = row["eid"] if row["eid"] is not None else "не указан"
-        doc.add_heading(word_text(f"{number}. {row['source_name']} · Event ID {event_id}"), 2)
-        for label, key in (
-            ("Время события (UTC)", "time"), ("Хост", "host"),
-            ("Источник", "source_id"), ("SHA-256 источника", "sha256"),
-            ("ID записи", "object_id"), ("Находка сохранена (UTC)", "created_at"),
-        ):
-            doc.add_paragraph(word_text(f"{label}: {row[key] or 'Нет данных'}"))
+        title = "Связь записей" if pair else f"{row['source_name']} · Event ID {event_id}"
+        doc.add_heading(word_text(f"{number}. {title}"), 2)
+        doc.add_paragraph(word_text(f"Находка сохранена (UTC): {row['created_at']}"))
         doc.add_heading("Заметка", 3)
         doc.add_paragraph(word_text(row["note"] or "Заметка не добавлена"))
-        doc.add_heading("Исходная запись", 3)
-        run = doc.add_paragraph().add_run(word_text(row["raw"] or "Нет данных"))
-        run.font.name = "Consolas"
-        run.font.size = Pt(9)
+        for member in members:
+            if pair:
+                doc.add_heading(word_text(f"{member['source_name']} · {member['name']}"), 3)
+            for label, key in (
+                ("Время события (UTC)", "time"), ("Хост", "host"),
+                ("Источник", "source_id"), ("SHA-256 источника", "sha256"),
+                ("ID записи", "object_id"),
+            ):
+                doc.add_paragraph(word_text(f"{label}: {member[key] or 'Нет данных'}"))
+            doc.add_heading("Исходная запись", 3)
+            run = doc.add_paragraph().add_run(word_text(member["raw"] or "Нет данных"))
+            run.font.name = "Consolas"
+            run.font.size = Pt(9)
 
     output = BytesIO()
     doc.save(output)

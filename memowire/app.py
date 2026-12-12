@@ -399,19 +399,57 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
 
     def saved_findings(db, *, include_evidence=False):
         evidence = ", o.raw, s.sha256" if include_evidence else ""
-        return db.execute(
-            f"""SELECT f.id, f.object_id, f.note, f.created_at, o.time, o.host,
-                       json_extract(o.data,'$.eid') AS eid, o.source AS source_id,
-                       s.name AS source_name {evidence}
-                FROM findings f JOIN objects o ON o.id=f.object_id
-                JOIN sources s ON s.id=o.source WHERE o.t='evt' AND s.status='done'
-                ORDER BY f.created_at DESC, f.id"""
+        rows = db.execute(
+            f"""SELECT f.id, o.id AS object_id, f.note, f.created_at, o.time, o.host,
+                       o.name, o.t, json_extract(o.data,'$.eid') AS eid,
+                       o.source AS source_id, s.name AS source_name, o.id=f.second_id AS is_second
+                       {evidence}
+                FROM findings f JOIN objects o ON o.id IN (f.object_id, f.second_id)
+                JOIN sources s ON s.id=o.source
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM objects member JOIN sources src ON src.id=member.source
+                    WHERE member.id IN (f.object_id,f.second_id) AND src.status!='done'
+                )
+                ORDER BY f.created_at DESC, f.id, is_second"""
         )
+        items = []
+        for row in rows:
+            item = dict(row)
+            if item.pop("is_second"):
+                items[-1]["second"] = item
+            else:
+                items.append(item)
+        return items
+
+    @r.post("/projects/{p}/findings/pair")
+    def save_pair(p: str, body: models.ComparisonPair):
+        if body.left_id == body.right_id:
+            raise HTTPException(422, "Выберите две разные записи")
+        with store.case(p) as db:
+            ids = (body.left_id, body.right_id)
+            found = db.execute(
+                """SELECT COUNT(*) FROM objects o JOIN sources s ON s.id=o.source
+                   WHERE o.id IN (?,?) AND s.status='done' AND
+                   (s.type,o.t) IN (('log','evt'),('mem','module'),('disk','file'))""", ids
+            ).fetchone()[0]
+            if found != 2:
+                raise HTTPException(404, "Запись для сравнения не найдена")
+            changed = db.execute(
+                """INSERT INTO findings(id,object_id,second_id,note,created_at)
+                   VALUES(?,?,?,'',?) ON CONFLICT DO NOTHING""", (uid(), *ids, now())
+            )
+            if changed.rowcount:
+                bump(db)
+            row = db.execute(
+                "SELECT id FROM findings WHERE (object_id,second_id) IN ((?,?),(?,?))",
+                (*ids, *reversed(ids))
+            ).fetchone()
+            return {"id": row["id"]}
 
     @r.get("/projects/{p}/findings")
     def findings(p: str):
         with store.case(p) as db:
-            return [dict(row) for row in saved_findings(db)]
+            return saved_findings(db)
 
     @r.get("/projects/{p}/findings/report.docx")
     def findings_report(p: str):
@@ -419,7 +457,7 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
 
         project = store.require(p)
         with store.case(p) as db:
-            rows = saved_findings(db, include_evidence=True).fetchall()
+            rows = saved_findings(db, include_evidence=True)
         return Response(
             build_findings_report(project, rows),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -438,11 +476,11 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
                 raise HTTPException(404, "Запись не найдена")
             db.execute(
                 """INSERT INTO findings(id,object_id,note,created_at) VALUES(?,?,?,?)
-                   ON CONFLICT(object_id) DO UPDATE SET note=excluded.note""",
+                   ON CONFLICT(object_id) WHERE second_id IS NULL DO UPDATE SET note=excluded.note""",
                 (uid(), body.object_id, body.note, now()),
             )
             bump(db)
-            return dict(db.execute("SELECT * FROM findings WHERE object_id=?", (body.object_id,)).fetchone())
+            return dict(db.execute("SELECT * FROM findings WHERE object_id=? AND second_id IS NULL", (body.object_id,)).fetchone())
 
     @r.patch("/projects/{p}/findings/{fid}")
     def update_finding_note(p: str, fid: str, body: models.FindingNote):
@@ -466,7 +504,7 @@ def create_app(root=None, *, hostnames=("127.0.0.1", "localhost", "::1")):
         with store.case(p) as db:
             row = db.execute(
                 """SELECT raw, data, f.note FROM objects JOIN sources ON sources.id=objects.source
-                   LEFT JOIN findings f ON f.object_id=objects.id
+                   LEFT JOIN findings f ON f.object_id=objects.id AND f.second_id IS NULL
                    WHERE objects.id=? AND source=? AND t='evt' AND sources.status='done'""",
                 (oid, sid),
             ).fetchone()

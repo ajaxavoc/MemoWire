@@ -28,6 +28,11 @@ class Source(Model):
     host: str | None = None
 
 
+class ComparisonPair(Model):
+    left_id: str
+    right_id: str
+
+
 class FindingNote(Model):
     note: str = Field(max_length=16000)
 
